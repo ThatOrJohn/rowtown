@@ -10,7 +10,9 @@
 import type { Building, CityLayout, Point, Road } from '../../layout/types';
 import { LabelLayer, insetLeft } from '../shared/labels';
 import type { Project } from '../shared/labels';
-import type { CityView, Style, StyleOptions } from '../style';
+import type { CityView, Style, StyleOptions, TripScene } from '../style';
+import type { Trip, TripState } from '../../trips/trip';
+import { tripTags } from '../../trips/tags';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -31,6 +33,11 @@ const C = {
   red: '#c8443a',
   highlight: '#f2c94c',
   highlightDirt: '#d9573f',
+  /** Trips: the plan's routes, crates, misestimated crates, scans. */
+  route: '#5b6f93',
+  crate: '#e8a33c',
+  miss: '#d9573f',
+  scan: '#f2c94c',
 };
 
 /** Shadow length per unit of height, and its direction (sun from the north-west). */
@@ -259,7 +266,9 @@ class PlanView implements CityView {
     const h = this.host.clientHeight;
     if (w === 0 || h === 0) return;
     const inset = insetLeft(this.host);
-    const { bounds } = this.layout;
+    // North of town leaves room for a trip's dock (trips/trip.ts puts it there).
+    const { bounds: b, pitch } = this.layout;
+    const bounds = { ...b, minZ: b.minZ - pitch * 0.7 };
     const bw = bounds.maxX - bounds.minX;
     const bh = bounds.maxZ - bounds.minZ;
     const top = 40; // room for the northmost signs
@@ -374,6 +383,106 @@ class PlanView implements CityView {
       },
       this.routes,
     );
+  }
+
+  trip(trip: Trip): TripScene {
+    const byId = new Map(this.layout.buildings.map((b) => [b.id, b]));
+    const g = svg('g', { class: 'trip' }, this.world); // over the buildings
+    const ink = { stroke: C.ink, 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke' };
+
+    // The plan's routes, faint, for the whole trip: where rows will ride.
+    const routes = svg('g', { opacity: 0.55 }, g);
+    for (const leg of trip.legs) {
+      if (leg.inside) continue;
+      svg('polyline', {
+        points: leg.path.map((p) => `${p.x},${p.z}`).join(' '),
+        fill: 'none',
+        stroke: C.route,
+        'stroke-width': 0.32,
+        'stroke-dasharray': '0.9 0.5',
+        'stroke-linejoin': 'round',
+      }, routes);
+    }
+    svg('rect', { x: trip.dock.x - 1.2, y: trip.dock.z - 0.7, width: 2.4, height: 1.4, rx: 0.2, fill: C.ink }, g);
+
+    // Per node: a scan's overlay on its building (outline and a sweeping band), a depot's ring and its stack.
+    type Mark = { outline?: SVGElement; band?: SVGRectElement; ring?: SVGCircleElement; stack?: SVGCircleElement; z0: number; depth: number; x0: number; width: number };
+    const marks = trip.nodes.map((n): Mark | null => {
+      if (n.scan === 'bitmapIndex') return null; // drawn by its heap scan
+      const b = n.building ? byId.get(n.building) : undefined;
+      if (b && n.scan) {
+        const x0 = b.center.x - b.width / 2;
+        const z0 = b.center.z - b.depth / 2;
+        const outline = svg('rect', { x: x0 - 0.25, y: z0 - 0.25, width: b.width + 0.5, height: b.depth + 0.5, fill: 'none', stroke: C.scan, 'stroke-width': 0.35, visibility: 'hidden' }, g);
+        const band = svg('rect', { x: x0, y: z0, width: b.width, height: Math.max(0.3, b.depth * 0.14), fill: C.scan, opacity: 0.85, visibility: 'hidden' }, g);
+        return { outline, band, z0, depth: b.depth, x0, width: b.width };
+      }
+      if (n.point === trip.dock) return null;
+      const ring = svg('circle', { cx: n.point.x, cy: n.point.z, r: 0.9, fill: '#fff', ...ink }, g);
+      const stack = svg('circle', { cx: n.point.x, cy: n.point.z, r: 0, fill: C.crate }, g);
+      return { ring, stack, z0: 0, depth: 0, x0: 0, width: 0 };
+    });
+
+    const vehicles = svg('g', {}, g);
+    const pool: SVGElement[] = [];
+    const vehicle = (k: number) => {
+      while (pool.length <= k) {
+        const v = svg('g', {}, vehicles);
+        svg('rect', { x: -0.55, y: -0.34, width: 1.1, height: 0.68, rx: 0.14, ...ink }, v);
+        svg('circle', { r: 0.3, fill: '#fff', ...ink }, v);
+        pool.push(v);
+      }
+      return pool[k];
+    };
+
+    const draw = (state: TripState) => {
+      state.nodes.forEach((st, i) => {
+        const m = marks[i];
+        const n = trip.nodes[i];
+        if (!m) return;
+        if (m.band && m.outline) {
+          const show = st.active ? 'visible' : 'hidden';
+          m.outline.setAttribute('visibility', show);
+          m.band.setAttribute('visibility', show);
+          const h = Number(m.band.getAttribute('height'));
+          // A seq scan sweeps every floor in turn; an index scan jumps straight to a few.
+          const f = n.scan === 'seq' || n.scan === 'bitmap' ? st.progress : (Math.floor(st.progress * Math.min(12, n.loops * 3 + 2)) * 0.618) % 1;
+          m.band.setAttribute('y', String(m.z0 + f * (m.depth - h)));
+        }
+        if (m.ring && m.stack) {
+          m.ring.setAttribute('stroke', st.active ? (n.bad ? C.miss : C.crate) : C.ink);
+          const r = n.fill ? 0.75 * (st.done ? 1 : st.fill) : st.active ? 0.4 : 0;
+          m.stack.setAttribute('r', String(r));
+          m.stack.setAttribute('fill', n.bad ? C.miss : C.crate);
+        }
+      });
+      state.vehicles.forEach((v, k) => {
+        const el = vehicle(k);
+        el.setAttribute('display', '');
+        el.setAttribute('transform', `translate(${v.x} ${v.z}) rotate(${(v.heading * 180) / Math.PI})`);
+        const [rect, dot] = [el.firstChild as SVGElement, el.lastChild as SVGElement];
+        rect.setAttribute('display', v.kind === 'rows' ? '' : 'none');
+        rect.setAttribute('fill', v.miss ? C.miss : C.crate);
+        dot.setAttribute('display', v.kind === 'request' ? '' : 'none');
+      });
+      for (let k = state.vehicles.length; k < pool.length; k++) pool[k].setAttribute('display', 'none');
+      this.labels.setTags(
+        tripTags(trip, state).map((tag) => {
+          const b = tag.building ? byId.get(tag.building) : undefined;
+          return { tag, anchor: b ? { x: b.center.x, y: 0, z: b.center.z - b.depth / 2 - 0.3 } : { x: tag.at.x, y: 0, z: tag.at.z - 1.1 } };
+        }),
+      );
+      this.labels.place(this.project);
+    };
+
+    return {
+      draw,
+      dispose: () => {
+        g.remove();
+        this.labels.setTags([]);
+        this.labels.place(this.project);
+      },
+    };
   }
 
   districtSwatches() {

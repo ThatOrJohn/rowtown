@@ -9,7 +9,8 @@ shortcut.
 
 It's meant to be fun to look at first, then useful, then a good way to learn how Postgres actually works.
 
-> Status: M0 (static city), M1 (style option: papercraft and plan) and M2 (your database) are working. The rest of this README is the plan.
+> Status: M0 (static city), M1 (style option: papercraft and plan), M2 (your database) and M3 (trips) are working.
+> The rest of this README is the plan.
 
 ## Running it
 
@@ -31,6 +32,10 @@ psql "$DATABASE_URL" -XAtf sql/catalog.sql > catalog.json
 The dialog can also copy or download the query, for any SQL editor (in the Supabase SQL editor, copy the one value
 it returns). The catalog stays in your browser: it is remembered there until "Back to the demo town".
 
+To watch a query travel your city, run it with `EXPLAIN (ANALYZE, FORMAT JSON)` in front and paste the result into
+"Play your own query plan…". ANALYZE really runs the query, so wrap writes in `BEGIN; … ROLLBACK;`. The demo town
+has four recorded queries ready to play, three with a fix to compare.
+
 Code map:
 
 - `src/demo/seed.ts`: the demo town's schema and seed, from Plan Yard
@@ -43,7 +48,13 @@ Code map:
 - `src/styles/`: the style interface, and `papercraft/`, the first style (three.js). Its buildings are city blocks
   (`block.ts`) whose prints are shared by size and tinted per building, built a few per frame nearest first, and
   baked into one mesh per print once they stop moving (`freeze.ts`), so a few hundred tables stay at frame rate
-- `src/app/`: panel, legend and hover card; they read the layout, never the style's internals
+- `src/trips/`: a query plan acted out on the city. `analyze.ts` reads the plan (Plan Yard's reading, typed:
+  real and planned rows, loops, own time, where a misestimate starts, when each node hands rows up); `trip.ts`
+  places it (scans at their buildings, joins, sorts and aggregates at street corners, the result at a dock), routes
+  rows along the streets and times the show; `tripState(trip, t)` says what is where at any moment, so styles only
+  draw a state and the player can scrub. Recorded demo plans in `fixtures/`
+- `src/app/`: panel, legend, hover card, the importer, and the trip list and player; they read the layout and
+  trips, never the style's internals
 
 ## The metaphor
 
@@ -92,7 +103,8 @@ Pick a style in the panel, or with `?style=plan`; the last one picked is remembe
 (`src/styles/style.ts`) provides:
 
 - `mount(host, layout)`, which draws the city and returns a view the panel talks to: `pick` (what's under the
-  pointer), `highlight` (a building and its roads), the district colours, and `dispose`
+  pointer), `highlight` (a building and its roads), the district colours, `trip` (a scene that draws a trip's
+  state: routes, crates, scans, depots; tags come from `trips/tags.ts`, the same in every style) and `dispose`
 - a legend: its own words and swatch for each fact a city shows (table, road, dirt road, index, row-level security,
   trigger, TOAST). The type makes every style cover every fact, so switching styles never hides one
 - a one-line hint on how to move around
@@ -122,7 +134,9 @@ a style.
 - **M2 Your database.** The catalog query, a JSON importer, and layouts that stay readable from 5 tables up to 500.
   *Done: importer (paste, file, drop), layout of 500 tables in about 0.6 s, signs that thin out at a distance.*
 - **M3 Trips.** Run a query in PGlite, take its `EXPLAIN ANALYZE` plan, and act it out as traffic.
-  Reuse Plan Yard's plan parser and choreographer.
+  Reuse Plan Yard's plan parser and choreographer. *Done: recorded demo plans and pasted plans, played in both
+  styles with a scrubbable player, captions and tags that name the misestimate. Not yet: running queries live in
+  PGlite (the demo plays recordings).*
 - **M4 Learning mode.** Edit tables, add indexes and statistics, and watch the city and the routes change.
   Puzzle levels: "get this delivery under N floors visited."
 - **Later, maybe:**

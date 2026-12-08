@@ -25,6 +25,12 @@
         </fieldset>
       </header>
 
+      <section class="trips" aria-labelledby="trips-title">
+        <h2 id="trips-title">Trips: queries acted out</h2>
+        <ul class="trip-list" id="trip-list"></ul>
+        <button type="button" class="link-button" id="open-plan">Play your own query plan…</button>
+      </section>
+
       <section aria-labelledby="problems-title" class="problems" id="problems-section" hidden>
         <h2 id="problems-title">Dirt roads: foreign keys with no index</h2>
         <ul id="problems"></ul>
@@ -77,6 +83,48 @@
         <div class="importer-buttons">
           <button type="button" value="cancel" id="importer-cancel">Cancel</button>
           <button type="submit" value="open" class="primary" id="importer-open">Draw the city</button>
+        </div>
+      </form>
+    </dialog>
+
+    <section class="player" id="player" aria-label="Trip player" hidden>
+      <div class="player-head">
+        <strong id="player-title"></strong>
+        <span class="player-clock" id="player-clock"></span>
+        <button type="button" class="player-close" id="player-close" aria-label="End the trip">×</button>
+      </div>
+      <p class="player-caption" id="player-caption" aria-live="polite"></p>
+      <div class="player-controls">
+        <button type="button" id="player-toggle">Pause</button>
+        <input type="range" id="player-scrub" min="0" max="1000" step="1" value="0" aria-label="Trip time" />
+        <select id="player-speed" aria-label="Speed">
+          <option value="0.5">½×</option>
+          <option value="1" selected>1×</option>
+          <option value="2">2×</option>
+        </select>
+      </div>
+    </section>
+
+    <dialog class="importer" id="plan-dialog" aria-labelledby="plan-title">
+      <form method="dialog" id="plan-form">
+        <h2 id="plan-title">Play your own query</h2>
+        <p class="importer-lede">
+          Put <code>EXPLAIN (ANALYZE, FORMAT JSON)</code> in front of a query, run it against the database this city
+          shows, and paste what comes back. The trip uses the plan's real timings and row counts.
+        </p>
+        <code class="importer-cmd">EXPLAIN (ANALYZE, FORMAT JSON) SELECT …;</code>
+        <p class="importer-lede">
+          ANALYZE really runs the query. For an INSERT, UPDATE or DELETE, wrap it: <code>BEGIN; EXPLAIN (ANALYZE,
+          FORMAT JSON) DELETE …; ROLLBACK;</code>
+        </p>
+        <label class="field-label" for="plan-name">Name it (optional)</label>
+        <input type="text" id="plan-name" class="field" autocomplete="off" placeholder="My query" />
+        <textarea id="plan-text" rows="7" spellcheck="false" autocomplete="off" aria-label="Plan JSON"
+          placeholder='[{"Plan": {"Node Type": "…", …}, "Execution Time": …}]'></textarea>
+        <p class="importer-error" id="plan-error" role="alert" hidden></p>
+        <div class="importer-buttons">
+          <button type="button" id="plan-cancel">Cancel</button>
+          <button type="submit" class="primary">Play the trip</button>
         </div>
       </form>
     </dialog>

@@ -44,7 +44,9 @@ import {
 } from './kit/paperkit-3d.js';
 import type { Hinge, PaperTextures } from './kit/paperkit-3d.js';
 import type { Building, CityLayout, Point } from '../../layout/types';
-import type { CityView, Style, StyleOptions } from '../style';
+import type { CityView, Style, StyleOptions, TripScene } from '../style';
+import type { Trip, TripState } from '../../trips/trip';
+import { tripTags } from '../../trips/tags';
 
 const C = {
   stock: '#f6f3ec',
@@ -70,6 +72,10 @@ const C = {
   leak: '#7a6886',
   highlight: '#f2c94c',
   highlightDirt: '#d9573f',
+  /** Trips: the plan's routes (blue tissue) and its crates. */
+  route: '#9fb2d4',
+  crate: '#e8a33c',
+  ink: '#33241a',
 };
 
 /** Seconds per world unit of distance from the camera's nearest point: the rise ripples back. */
@@ -1041,15 +1047,140 @@ class PapercraftView implements CityView {
   }
 
   /** A strip of tissue paper laid along a road. */
-  private ribbon(a: Point, b: Point, mat: THREE.Material): THREE.Mesh {
+  private ribbon(a: Point, b: Point, mat: THREE.Material, w = 0.5): THREE.Mesh {
     const len = Math.hypot(b.x - a.x, b.z - a.z);
     const alongX = Math.abs(b.x - a.x) > Math.abs(b.z - a.z);
-    const w = 0.5;
     const geo = new THREE.BoxGeometry(alongX ? len + w : w, 0.02, alongX ? w : len + w);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set((a.x + b.x) / 2, 0.03, (a.z + b.z) / 2);
     mesh.receiveShadow = true;
     return mesh;
+  }
+
+  trip(trip: Trip): TripScene {
+    const byId = new Map(this.layout.buildings.map((b) => [b.id, b]));
+    const { lobbyHeight } = this.layout;
+    const group = new THREE.Group();
+    this.scene.add(group);
+    const owned: { dispose(): void }[] = [];
+    const mat = (color: string) => {
+      const m = paperMaterial({ color, map: this.paper.map });
+      owned.push(m);
+      return m;
+    };
+    const geo = <G extends THREE.BufferGeometry>(g: G) => {
+      owned.push(g);
+      return g;
+    };
+    const mesh = (g: THREE.BufferGeometry, m: THREE.Material) => {
+      const x = new THREE.Mesh(g, m);
+      x.castShadow = x.receiveShadow = true;
+      group.add(x);
+      return x;
+    };
+
+    // The plan's routes: blue tissue laid along the streets, for the whole trip.
+    const routeMat = mat(C.route);
+    for (const leg of trip.legs) {
+      if (leg.inside) continue;
+      for (let k = 1; k < leg.path.length; k++) {
+        const r = this.ribbon(leg.path[k - 1], leg.path[k], routeMat, 0.34);
+        r.position.y = 0.05;
+        owned.push(r.geometry);
+        group.add(r);
+      }
+    }
+    // The dock: a dark card pad at the edge of town.
+    const dock = mesh(geo(new THREE.BoxGeometry(2.6, 0.14, 1.5)), mat(C.ink));
+    dock.position.set(trip.dock.x, 0.07, trip.dock.z);
+
+    // Per node: a scan's collar round its building (it climbs the floors, or jumps to a few); a depot's pad and stack.
+    const collarMat = mat(C.highlight);
+    const crateMat = mat(C.crate);
+    const missMat = mat(C.highlightDirt);
+    const padGeo = geo(new THREE.CylinderGeometry(1, 1, 0.12, 24));
+    const stackGeo = geo(new THREE.CylinderGeometry(0.55, 0.55, 1, 16).translate(0, 0.5, 0));
+    const padMat = mat(C.cream);
+    const marks = trip.nodes.map((n) => {
+      if (n.scan === 'bitmapIndex') return null;
+      const b = n.building ? byId.get(n.building) : undefined;
+      if (b && n.scan) {
+        const collar = mesh(geo(new THREE.BoxGeometry(b.width + 0.3, 0.16, b.depth + 0.3)), collarMat);
+        collar.position.set(b.center.x, 0, b.center.z);
+        collar.visible = false;
+        return { collar, b };
+      }
+      if (n.point === trip.dock) return null;
+      const pad = mesh(padGeo, padMat);
+      pad.position.set(n.point.x, 0.06, n.point.z);
+      const stack = mesh(stackGeo, n.bad ? missMat : crateMat);
+      stack.position.set(n.point.x, 0.12, n.point.z);
+      stack.visible = false;
+      return { pad, stack };
+    });
+
+    // Crates and request slips: instanced paper boxes, coloured per instance.
+    const cap = 600;
+    const crates = new THREE.InstancedMesh(geo(new THREE.BoxGeometry(1.5, 0.85, 0.95)), mat('#ffffff'), cap);
+    crates.castShadow = true;
+    crates.count = 0;
+    group.add(crates);
+    const m4 = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    const pos = new THREE.Vector3();
+    const one = new THREE.Vector3(1, 1, 1);
+    const small = new THREE.Vector3(0.45, 0.5, 0.7);
+    const tone = { rows: new THREE.Color(C.crate), miss: new THREE.Color(C.highlightDirt), request: new THREE.Color(C.cream) };
+
+    const draw = (state: TripState) => {
+      state.nodes.forEach((st, i) => {
+        const m = marks[i];
+        const n = trip.nodes[i];
+        if (!m) return;
+        if ('collar' in m && m.collar) {
+          m.collar.visible = st.active;
+          const f =
+            n.scan === 'seq' || n.scan === 'bitmap'
+              ? st.progress
+              : (Math.floor(st.progress * Math.min(12, n.loops * 3 + 2)) * 0.618) % 1;
+          m.collar.position.y = lobbyHeight * 0.5 + f * (m.b.height - lobbyHeight * 0.5);
+        } else if ('stack' in m && m.stack) {
+          const h = n.fill ? 2.4 * (st.done ? 1 : st.fill) : st.active ? 0.5 : 0;
+          m.stack.visible = h > 0.02;
+          m.stack.scale.y = Math.max(0.02, h);
+        }
+      });
+      const vs = state.vehicles.slice(0, cap);
+      vs.forEach((v, k) => {
+        q.setFromAxisAngle(up, -v.heading);
+        pos.set(v.x, v.kind === 'rows' ? 0.5 : 0.35, v.z);
+        m4.compose(pos, q, v.kind === 'rows' ? one : small);
+        crates.setMatrixAt(k, m4);
+        crates.setColorAt(k, v.kind === 'request' ? tone.request : v.miss ? tone.miss : tone.rows);
+      });
+      crates.count = vs.length;
+      crates.instanceMatrix.needsUpdate = true;
+      if (crates.instanceColor) crates.instanceColor.needsUpdate = true;
+      crates.computeBoundingSphere();
+
+      this.labelLayer.setTags(
+        tripTags(trip, state).map((tag) => {
+          const b = tag.building ? byId.get(tag.building) : undefined;
+          return { tag, anchor: b ? { x: b.center.x, y: b.height + 1.0, z: b.center.z } : { x: tag.at.x, y: 2.6, z: tag.at.z } };
+        }),
+      );
+    };
+
+    return {
+      draw,
+      dispose: () => {
+        this.scene.remove(group);
+        crates.dispose();
+        for (const o of owned) o.dispose();
+        this.labelLayer.setTags([]);
+      },
+    };
   }
 
   districtSwatches() {

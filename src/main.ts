@@ -7,6 +7,7 @@ import { layoutCity } from './layout/layout';
 import type { CityLayout } from './layout/types';
 import { mountImporter } from './app/importer';
 import { mountPanel } from './app/panel';
+import { mountTrips } from './app/trips';
 import { STYLES, styleById } from './styles';
 import type { CityView, Style } from './styles/style';
 
@@ -28,15 +29,18 @@ let style: Style = styleById(params.get('style') ?? localStorage.getItem(STYLE_K
 const timings = { layoutMs: 0, mountMs: 0 };
 
 const panel = mountPanel(host, { styles: STYLES, onStyle: (id) => setStyle(styleById(id)) });
+const trips = mountTrips({ reducedMotion });
 
 /** Draw the current layout in the current style. */
 function mount() {
+  trips.detach();
   view?.dispose();
   document.body.dataset.style = style.id;
   const t = performance.now();
   view = style.mount(host, layout, { reducedMotion });
   timings.mountMs = performance.now() - t;
   panel.attach(view, style);
+  trips.attach(view);
   if (import.meta.env.DEV) {
     Object.assign(window, { rowtown: { layout, view, style: style.id, timings } });
     console.info(
@@ -69,6 +73,7 @@ function openCatalog(catalog: Catalog, notes: string[] = []): string | null {
   timings.layoutMs = performance.now() - t;
   layout = next;
   panel.setCity(layout, notes);
+  trips.setCity(layout, catalog === demoTown);
   mount();
   return null;
 }

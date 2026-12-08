@@ -712,3 +712,255 @@ h2 {
   color: var(--ink);
   pointer-events: none;
 }
+
+/* Trips ------------------------------------------------------------------------------------------------- */
+
+.trips {
+  margin: 14px 0;
+  padding-block: 12px;
+  border-block: 1.5px dashed rgb(58 46 40 / 0.25);
+}
+
+.trips h2 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.trip-list {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.trip-empty {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.trip-play,
+.trip-fix {
+  padding: 3px 9px;
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.trip-play::before,
+.trip-fix::before {
+  content: '▶ ';
+  font-size: 9px;
+  vertical-align: 1px;
+}
+
+.trip-fix {
+  margin-top: 4px;
+  border-style: dashed;
+  font-weight: 600;
+}
+
+.trip-play[aria-pressed='true'],
+.trip-fix[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.trip-play:focus-visible,
+.trip-fix:focus-visible,
+.player button:focus-visible,
+.player input:focus-visible,
+.player select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.trip-story,
+.trip-fix-says {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+.trip-sql {
+  margin-top: 4px;
+  font-size: 11px;
+}
+
+.trip-sql summary {
+  cursor: pointer;
+  color: var(--ink-soft);
+}
+
+.trip-sql pre {
+  margin: 4px 0 0;
+  padding: 6px 8px;
+  overflow-x: auto;
+  border-radius: 4px;
+  background: rgb(58 46 40 / 0.07);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+/* The player bar, bottom centre of the free area. */
+.player {
+  position: fixed;
+  bottom: 16px;
+  left: calc(var(--city-inset-left, 340px) + 16px);
+  right: 16px;
+  max-width: 720px;
+  margin-inline: auto;
+  padding: 10px 14px 12px;
+  border: 1.5px solid var(--ink);
+  border-radius: 8px;
+  background: var(--paper);
+  box-shadow: var(--shadow);
+  z-index: 5;
+}
+
+.player[hidden] {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .player {
+    left: 16px;
+  }
+}
+
+.player-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.player-head strong {
+  font-size: 14px;
+}
+
+.player-clock {
+  margin-left: auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+
+.player-close {
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.player-caption {
+  min-height: 2.8em;
+  margin: 6px 0 8px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.player-caption[data-tone='miss'] {
+  padding-left: 8px;
+  border-left: 3px solid var(--accent);
+}
+
+.player-caption[data-tone='done'] {
+  font-weight: 600;
+}
+
+.player-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.player-controls button {
+  min-width: 64px;
+  padding: 4px 10px;
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--paper);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.player-controls input[type='range'] {
+  flex: 1;
+  accent-color: var(--accent);
+}
+
+.player-controls select {
+  font: inherit;
+  font-size: 12px;
+}
+
+/* Tags on the map: what is working where. */
+.trip-tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3px 8px 4px;
+  transform: translate(-50%, -100%);
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--paper);
+  line-height: 1.2;
+  white-space: nowrap;
+  z-index: 2;
+}
+
+.trip-tag[hidden] {
+  display: none;
+}
+
+.trip-tag strong {
+  font-size: 12px;
+}
+
+.trip-tag span {
+  font-size: 11px;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+
+.trip-tag.miss {
+  background: var(--accent);
+}
+
+.trip-tag.dock {
+  background: transparent;
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+}
+
+.field-label {
+  display: block;
+  margin: 10px 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.field {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1.5px solid rgb(58 46 40 / 0.4);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 13px;
+}

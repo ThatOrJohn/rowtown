@@ -7,6 +7,7 @@
 
 import { formatCount } from '../../layout/scale';
 import type { Building } from '../../layout/types';
+import type { TripTag } from '../../trips/tags';
 
 export interface Anchor {
   x: number;
@@ -41,6 +42,8 @@ export class LabelLayer {
   private labels: Label[] = [];
   private sorted = true;
   private focused: Set<string> | null = null;
+  private tagEls = new Map<string, HTMLElement>();
+  private tags: { tag: TripTag; anchor: Anchor; el: HTMLElement }[] = [];
 
   /** `flavour` is a class on the layer, for a style's own label look (.label-layer.<flavour> in CSS). */
   constructor(host: HTMLElement, flavour: string) {
@@ -88,6 +91,33 @@ export class LabelLayer {
     this.sorted = false;
   }
 
+  /**
+   * Trip tags to show (replacing the last set), each at an anchor the style chose. They are placed before any sign
+   * and never hidden by one. Pass [] to clear.
+   */
+  setTags(tags: { tag: TripTag; anchor: Anchor }[]) {
+    const keep = new Set(tags.map((t) => t.tag.key));
+    for (const [key, el] of this.tagEls) {
+      if (!keep.has(key)) {
+        el.remove();
+        this.tagEls.delete(key);
+      }
+    }
+    this.tags = tags.map(({ tag, anchor }) => {
+      let el = this.tagEls.get(tag.key);
+      if (!el) {
+        el = document.createElement('div');
+        el.append(document.createElement('strong'), document.createElement('span'));
+        this.el.append(el);
+        this.tagEls.set(tag.key, el);
+      }
+      el.className = `trip-tag ${tag.tone}`;
+      (el.firstChild as HTMLElement).textContent = tag.title;
+      (el.lastChild as HTMLElement).textContent = tag.detail;
+      return { tag, anchor, el };
+    });
+  }
+
   /** Place every label (call once a frame, or after the view moves). */
   place(project: Project) {
     if (!this.sorted) {
@@ -101,6 +131,25 @@ export class LabelLayer {
       ? [...this.labels.filter((l) => l.id && focused.has(l.id)), ...this.labels.filter((l) => !(l.id && focused.has(l.id)))]
       : this.labels;
     const placed: { x0: number; y0: number; x1: number; y1: number }[] = [];
+    for (const { anchor, el } of this.tags) {
+      const p = project(anchor);
+      el.hidden = !p;
+      if (!p) continue;
+      // Tags are a few per frame and change size with their text: measure each time.
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
+      // Two tags in one place stack upward rather than cover each other.
+      let y = p.y;
+      const hits = (b: { x0: number; y0: number; x1: number; y1: number }) =>
+        b.x0 < p.x + w / 2 && b.x1 > p.x - w / 2 && b.y0 < y && b.y1 > y - h;
+      for (let k = 0; k < 6; k++) {
+        const hit = placed.find(hits);
+        if (!hit) break;
+        y = hit.y0 - 3;
+      }
+      el.style.translate = `${Math.round(p.x)}px ${Math.round(y)}px`;
+      placed.push({ x0: p.x - w / 2, y0: y - h, x1: p.x + w / 2, y1: y });
+    }
     for (const label of order) {
       if (label.w === 0) {
         label.w = label.el.offsetWidth;
@@ -133,6 +182,8 @@ export class LabelLayer {
   dispose() {
     this.el.remove();
     this.labels = [];
+    this.tags = [];
+    this.tagEls.clear();
   }
 }
 

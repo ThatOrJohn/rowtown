@@ -5,6 +5,7 @@
 // database, only changes how it looks.
 
 import type { CityLayout } from '../layout/types';
+import type { Trip, TripState } from '../trips/trip';
 
 export interface StyleOptions {
   /** Skip intro motion and show the finished city at once. */
@@ -29,6 +30,14 @@ export interface CityView {
   highlight(buildingId: string | null): void;
   /** District colours, in layout district order. */
   districtSwatches(): LegendSwatch[];
+  /** Start showing a trip (a query's plan acted out); the scene draws it at any moment. One at a time. */
+  trip(trip: Trip): TripScene;
+  dispose(): void;
+}
+
+/** A trip on a view: draw(state) shows it at one moment (the player calls it every frame, or on a scrub). */
+export interface TripScene {
+  draw(state: TripState): void;
   dispose(): void;
 }
 
