@@ -53,10 +53,12 @@ function shape(c: Catalog): string {
 /** Draw the current layout in the current style. */
 function mount(quiet = false) {
   trips.detach();
+  // A quiet redraw is the same town after a change: keep looking where you were.
+  const viewpoint = quiet ? (view?.viewpoint() ?? undefined) : undefined;
   view?.dispose();
   document.body.dataset.style = style.id;
   const t = performance.now();
-  view = style.mount(host, layout, { reducedMotion: reducedMotion || quiet });
+  view = style.mount(host, layout, { reducedMotion: reducedMotion || quiet, viewpoint });
   timings.mountMs = performance.now() - t;
   panel.attach(view, style);
   trips.attach(view);

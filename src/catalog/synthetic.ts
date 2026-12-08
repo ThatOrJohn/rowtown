@@ -35,6 +35,11 @@ export function syntheticCatalog(count: number, seed = 1): Catalog {
       rls: r() < 0.06,
       partitions: 0,
       triggers: r() < 0.1 ? 1 : 0,
+      // Not from r(): adding these left every synthetic city where it was.
+      statistics:
+        n % 17 === 0 && columns > 3
+          ? [{ name: `t${n}_c1_c2_stats`, columns: ['c1', 'c2'], expressions: [], kinds: ['dependencies', 'mcv'] }]
+          : [],
       columns: Array.from({ length: columns }, (_, k) => ({
         name: k === 0 ? 'id' : `c${k}`,
         type: k === 0 ? 'bigint' : 'text',

@@ -21,6 +21,17 @@ export interface CatalogIndex {
   partial: boolean;
 }
 
+/** An extended statistics object (CREATE STATISTICS): what the planner knows about how columns relate. */
+export interface CatalogStatistics {
+  name: string;
+  /** Plain columns it covers. */
+  columns: string[];
+  /** Expressions it covers, as Postgres prints them, e.g. (delivered_at - shipped_at). */
+  expressions: string[];
+  /** What it gathers: ndistinct, dependencies, mcv, expressions. */
+  kinds: string[];
+}
+
 export interface CatalogTable {
   schema: string;
   name: string;
@@ -35,6 +46,8 @@ export interface CatalogTable {
   triggers: number;
   columns: CatalogColumn[];
   indexes: CatalogIndex[];
+  /** Extended statistics on the table. Missing in catalogs from before Rowtown read them. */
+  statistics?: CatalogStatistics[];
   seqScans: number | null;
   idxScans: number | null;
 }

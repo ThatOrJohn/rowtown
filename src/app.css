@@ -1055,3 +1055,16 @@ h2 {
   border-style: solid;
   background: rgb(63 154 90 / 0.14);
 }
+
+.player-compare {
+  margin: -2px 0 8px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  background: rgb(63 154 90 / 0.12);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.player-compare[hidden] {
+  display: none;
+}

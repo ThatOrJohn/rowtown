@@ -56,6 +56,19 @@ describe.skipIf(!import.meta.env.LIVE)('the live demo town', () => {
     expect(await exists(db, q3.fix!.check)).toBe(false);
   }, 60_000);
 
+  it('shows extended statistics in the catalog once a fix creates them', async () => {
+    const q1 = DEMO_QUERIES.find((q) => q.id === 'q1')!;
+    await run(db, q1.fix!.sql);
+    const orders = layoutCity(await catalog(db, catalogSql)).buildings.find((b) => b.name === 'orders')!;
+    expect(orders.statistics).toEqual(['orders_status_channel on status, channel']);
+    await run(db, q1.fix!.undo);
+    const q4 = DEMO_QUERIES.find((q) => q.id === 'q4')!;
+    await run(db, q4.fix!.sql);
+    const shipments = (await catalog(db, catalogSql)).tables.find((t) => t.name === 'shipments')!;
+    expect(shipments.statistics![0].expressions).toEqual(['(delivered_at - shipped_at)']);
+    await run(db, q4.fix!.undo);
+  }, 60_000);
+
   it('rolls back what a played query changes', async () => {
     const count = async () => (await db.query<{ n: number }>('SELECT count(*)::int AS n FROM reviews')).rows[0].n;
     const n = await count();

@@ -149,6 +149,7 @@ export function layoutCity(catalog: Catalog, options: LayoutOptions = {}): CityL
       hasPrimaryKey: t.indexes.some((ix) => ix.primary),
       rls: t.rls,
       triggers: t.triggers,
+      statistics: (t.statistics ?? []).map((s) => `${s.name} on ${[...s.columns, ...s.expressions].join(', ')}`),
       selfReferences: selfRefs.get(id) ?? 0,
       referencedBy: inDeg.get(id) ?? 0,
       references: outDeg.get(id) ?? 0,

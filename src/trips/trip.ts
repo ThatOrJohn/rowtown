@@ -682,3 +682,42 @@ export function tripState(trip: Trip, t: number): TripState {
   for (const c of trip.captions) if (c.t <= t) caption = c;
   return { t, ms: trip.msAt(t), vehicles, nodes, caption };
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// Comparing two runs of a query (before and after a fix)
+
+export interface TripWork {
+  ms: number;
+  /** Rows the scans read from tables, kept or thrown away: the floors visited. */
+  read: number;
+  /** Rows the query returned. */
+  rows: number;
+  /** The planner's worst row guess, as a factor (1 = right). */
+  worstGuess: number;
+}
+
+export function tripWork(trip: Trip): TripWork {
+  let read = 0;
+  let worstGuess = 1;
+  for (const n of trip.nodes) {
+    if (n.scan && n.scan !== 'bitmapIndex') read += n.rows + n.removed;
+    if (n.loops > 0) worstGuess = Math.max(worstGuess, n.factor);
+  }
+  return { ms: trip.executionMs, read, rows: trip.nodes[0]?.rows ?? 0, worstGuess };
+}
+
+/** One line comparing a run with the one before it: time, rows read, and the planner's guess if that changed. */
+export function compareWork(before: TripWork, after: TripWork, labels: [string, string]): string {
+  const ms = (x: number) => `${x < 10 ? x.toFixed(1) : Math.round(x)} ms`;
+  const parts = [`${labels[0]}: ${ms(before.ms)}, ${formatCount(before.read)} rows read.`, `${labels[1]}: ${ms(after.ms)}, ${formatCount(after.read)} rows read.`];
+  const r = before.ms / Math.max(after.ms, 0.001);
+  const times = (x: number) => (x >= 10 ? String(Math.round(x)) : x.toFixed(1));
+  if (r >= 1.5) parts.push(`${times(r)}× faster.`);
+  else if (r <= 1 / 1.5) parts.push(`${times(1 / r)}× slower.`);
+  else parts.push('About the same time.');
+  const g = (x: number) => (x < 1.5 ? 'about right' : `${Math.round(x)}× off`);
+  if (Math.max(before.worstGuess, after.worstGuess) >= 10 && g(before.worstGuess) !== g(after.worstGuess)) {
+    parts.push(`The planner's worst guess: ${g(before.worstGuess)}, now ${g(after.worstGuess)}.`);
+  }
+  return parts.join(' ');
+}

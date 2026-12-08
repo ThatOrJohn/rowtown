@@ -10,7 +10,7 @@
 import type { Building, CityLayout, Point, Road } from '../../layout/types';
 import { LabelLayer, insetLeft } from '../shared/labels';
 import type { Project } from '../shared/labels';
-import type { CityView, Style, StyleOptions, TripScene } from '../style';
+import type { CameraSnapshot, CityView, Style, StyleOptions, TripScene } from '../style';
 import type { Trip, TripState } from '../../trips/trip';
 import { tripTags } from '../../trips/tags';
 
@@ -35,6 +35,7 @@ const C = {
   highlightDirt: '#d9573f',
   /** Trips: the plan's routes, crates, misestimated crates, scans. */
   route: '#5b6f93',
+  flag: '#4f9a62',
   crate: '#e8a33c',
   miss: '#d9573f',
   scan: '#f2c94c',
@@ -59,6 +60,10 @@ export const plan: Style = {
     dirtRoad: {
       label: 'Foreign key with no index: a dashed dirt track and a cone',
       color: `repeating-linear-gradient(90deg, ${C.dirt} 0 4px, transparent 4px 7px)`,
+    },
+    statistics: {
+      label: 'Green flag at the north-east corner: extended statistics, so the planner knows how columns relate',
+      color: `conic-gradient(from 90deg at 3px 50%, ${C.flag} 0 60deg, transparent 60deg), linear-gradient(90deg, ${C.ink} 0 2px, transparent 2px)`,
     },
     index: {
       label: 'Blue square on the north edge: one per secondary index',
@@ -114,7 +119,7 @@ class PlanView implements CityView {
   constructor(
     private host: HTMLElement,
     private layout: CityLayout,
-    _options: StyleOptions, // nothing moves on its own here, so reduced motion changes nothing
+    options: StyleOptions, // only the viewpoint: nothing moves on its own here, so reduced motion changes nothing
   ) {
     this.root = svg('svg', { class: 'city-canvas plan-canvas', role: 'img', 'aria-label': `Site plan of ${layout.database}` });
     this.root.style.background = C.ground;
@@ -130,6 +135,12 @@ class PlanView implements CityView {
     this.drawLabels();
 
     this.fit();
+    const cam = options.viewpoint;
+    if (cam?.style === 'plan' && typeof cam.s === 'number' && typeof cam.ox === 'number' && typeof cam.oy === 'number') {
+      [this.s, this.ox, this.oy] = [cam.s, cam.ox, cam.oy];
+      this.moved = true;
+      this.apply();
+    }
     this.listen();
     this.resizeObserver = new ResizeObserver(() => {
       if (!this.moved) this.fit();
@@ -229,6 +240,13 @@ class PlanView implements CityView {
         const t = svg('text', { x: x0 + 0.3 + n * (q + 0.18), y: z0 + 0.62, 'font-size': 0.45, fill: '#fff', 'font-weight': 700 }, g);
         t.textContent = `+${b.elevators - n}`;
       }
+      // Extended statistics: green flags just outside the north-east corner, one each (up to three).
+      b.statistics.slice(0, 3).forEach((_, k) => {
+        const fx = x1 + 0.35 + k * 0.75;
+        const fz = z0 - 0.2;
+        svg('path', { d: `M${fx},${fz + 0.9} V${fz - 0.5}`, ...ink, fill: 'none' }, g);
+        svg('polygon', { points: `${fx},${fz - 0.5} ${fx + 0.65},${fz - 0.25} ${fx},${fz}`, fill: C.flag, ...ink }, g);
+      });
       // Trigger: a red hatched band along the south (front) edge.
       if (b.triggers > 0) svg('rect', { x: x0, y: z1 - 0.38, width: b.width, height: 0.38, fill: 'url(#plan-hatch-red)', ...ink }, g);
       // TOAST: an opening to the basement, a square with a cross, beside the lot's west side.
@@ -483,6 +501,10 @@ class PlanView implements CityView {
         this.labels.place(this.project);
       },
     };
+  }
+
+  viewpoint(): CameraSnapshot | null {
+    return this.moved ? { style: 'plan', s: this.s, ox: this.ox, oy: this.oy } : null;
   }
 
   districtSwatches() {

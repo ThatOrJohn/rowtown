@@ -1,7 +1,7 @@
 // Reading a catalog someone pasted or dropped in: the output of sql/catalog.sql, however their SQL client wrapped
 // it. Checks the shape, fills what an older or hand-edited file leaves out, and says plainly what is wrong otherwise.
 
-import type { Catalog, CatalogColumn, CatalogForeignKey, CatalogIndex, CatalogTable, RelationKind } from './types';
+import type { Catalog, CatalogColumn, CatalogForeignKey, CatalogIndex, CatalogStatistics, CatalogTable, RelationKind } from './types';
 
 export type ParseResult =
   | { ok: true; catalog: Catalog; notes: string[] }
@@ -101,8 +101,22 @@ function table(v: unknown, n: number): CatalogTable {
     triggers: num(o.triggers, `${where}: triggers`),
     columns: list(o.columns, `${where}: columns`).map((c, k) => column(c, `${where}, column ${k + 1}`)),
     indexes: list(o.indexes, `${where}: indexes`).map((x, k) => index(x, `${where}, index ${k + 1}`)),
+    statistics:
+      o.statistics === undefined || o.statistics === null
+        ? []
+        : list(o.statistics, `${where}: statistics`).map((x, k) => statistics(x, `${where}, statistics ${k + 1}`)),
     seqScans: scans(o.seqScans, `${where}: seqScans`),
     idxScans: scans(o.idxScans, `${where}: idxScans`),
+  };
+}
+
+function statistics(v: unknown, where: string): CatalogStatistics {
+  const o = obj(v, where);
+  return {
+    name: str(o.name, `${where}: name`),
+    columns: strings(o.columns ?? [], `${where}: columns`),
+    expressions: strings(o.expressions ?? [], `${where}: expressions`),
+    kinds: strings(o.kinds ?? [], `${where}: kinds`),
   };
 }
 

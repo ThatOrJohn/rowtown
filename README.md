@@ -114,9 +114,10 @@ Pick a style in the panel, or with `?style=plan`; the last one picked is remembe
 
 - `mount(host, layout)`, which draws the city and returns a view the panel talks to: `pick` (what's under the
   pointer), `highlight` (a building and its roads), the district colours, `trip` (a scene that draws a trip's
-  state: routes, crates, scans, depots; tags come from `trips/tags.ts`, the same in every style) and `dispose`
-- a legend: its own words and swatch for each fact a city shows (table, road, dirt road, index, row-level security,
-  trigger, TOAST). The type makes every style cover every fact, so switching styles never hides one
+  state: routes, crates, scans, depots; tags come from `trips/tags.ts`, the same in every style), `viewpoint` (where
+  it's looking, so a redraw after a change keeps your view) and `dispose`
+- a legend: its own words and swatch for each fact a city shows (table, road, dirt road, index, extended
+  statistics, row-level security, trigger, TOAST). The type makes every style cover every fact, so switching styles never hides one
 - a one-line hint on how to move around
 
 Shared pieces live in `src/styles/shared/` (the building and district labels, the panel inset). Page colours follow
@@ -147,7 +148,9 @@ a style.
   Reuse Plan Yard's plan parser and choreographer. *Done: recorded demo plans and pasted plans, played in both
   styles with a scrubbable player, captions and tags that name the misestimate; the demo town runs live in PGlite.*
 - **M4 Learning mode.** Edit tables, add indexes and statistics, and watch the city and the routes change.
-  *Started: fixes and your own SQL change the live town, and the city redraws from it.*
+  *Started: fixes and your own SQL change the live town, the city redraws from it where you were looking
+  (extended statistics show as surveyor's flags), and a run after a fix is compared with the run before: time, rows
+  read, and how far off the planner's worst guess was.*
   Puzzle levels: "get this delivery under N floors visited."
 - **Later, maybe:**
   - Health inspector: unindexed foreign keys, unused indexes, bloat, shown as city problems

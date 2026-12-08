@@ -7,8 +7,8 @@ import { LiveTown } from '../live/client';
 import { isPlayable } from '../live/sql';
 import type { CityView, TripScene } from '../styles/style';
 import { DEMO_QUERIES } from '../trips/demo-queries';
-import { buildTrip, tripState } from '../trips/trip';
-import type { Trip } from '../trips/trip';
+import { buildTrip, compareWork, tripState, tripWork } from '../trips/trip';
+import type { Trip, TripWork } from '../trips/trip';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -29,6 +29,13 @@ export interface Trips {
 }
 
 const LIVE_KEY = 'rowtown.live';
+
+/** Which demo query a run is, with or without its fix; `changed`: run right after the fix went in or came out. */
+interface RunTag {
+  id: string;
+  withFix: boolean;
+  changed?: boolean;
+}
 
 export interface TripsOptions {
   reducedMotion: boolean;
@@ -54,6 +61,10 @@ export function mountTrips({ reducedMotion, onDemoCatalog }: TripsOptions): Trip
   const toggle = $<HTMLButtonElement>('player-toggle');
   const scrub = $<HTMLInputElement>('player-scrub');
   const speedSel = $<HTMLSelectElement>('player-speed');
+  const compare = $('player-compare');
+  /** The last run of each demo query, with and without its fix: what a run is compared with. */
+  const runs = new Map<string, TripWork>();
+  const runKey = (id: string, withFix: boolean) => `${id}|${withFix}`;
 
   const draw = () => {
     if (!trip || !scene) return;
@@ -99,8 +110,11 @@ export function mountTrips({ reducedMotion, onDemoCatalog }: TripsOptions): Trip
     for (const b of document.querySelectorAll('.trip-list button[aria-pressed]')) b.setAttribute('aria-pressed', 'false');
   };
 
-  /** Build a trip for this city and start it. Returns an error to show, or null. */
-  const play = (plan: unknown, name: string, button?: HTMLElement): string | null => {
+  /**
+   * Build a trip for this city and start it. Returns an error to show, or null. `run`: which demo query this is,
+   * with or without its fix, so it can be compared with the last run the other way.
+   */
+  const play = (plan: unknown, name: string, button?: HTMLElement, run?: RunTag): string | null => {
     if (!layout || !view) return 'No city to play it on yet.';
     let next: Trip;
     try {
@@ -118,6 +132,29 @@ export function mountTrips({ reducedMotion, onDemoCatalog }: TripsOptions): Trip
       title.textContent = `${name} (not in this city: ${trip.missing.join(', ')})`;
     }
     button?.setAttribute('aria-pressed', 'true');
+    compare.hidden = true;
+    if (run) {
+      const q = DEMO_QUERIES.find((x) => x.id === run.id);
+      const work = tripWork(trip);
+      runs.set(runKey(run.id, run.withFix), work);
+      let other = runs.get(runKey(run.id, !run.withFix));
+      // Nothing run the other way yet (or not since a reload): after a fix goes in or comes out, the recording stands
+      // in. Never on a plain first run, which should show the problem without a verdict.
+      if (!other && (run.withFix || run.changed) && q?.fix && layout) {
+        try {
+          other = tripWork(buildTrip(run.withFix ? q.plan : q.fix.plan, layout));
+        } catch {
+          other = undefined;
+        }
+      }
+      if (q?.fix && other) {
+        const fixName = q.fix.label.replace(/^with /i, 'With ');
+        compare.textContent = run.withFix
+          ? compareWork(other, work, ['Before', fixName])
+          : compareWork(other, work, [fixName, 'Without it']);
+        compare.hidden = false;
+      }
+    }
     // Reduced motion: wait for a press of Play, or a scrub, rather than starting to move on its own.
     setPlaying(!reducedMotion);
     return null;
@@ -190,12 +227,12 @@ export function mountTrips({ reducedMotion, onDemoCatalog }: TripsOptions): Trip
   $('live-reset').addEventListener('click', () => goLive(true));
 
   /** Run a query on the live town and play it. Errors are Postgres's own words, shown under the switch. */
-  const playLive = async (sql: string, name: string, button?: HTMLElement) => {
+  const playLive = async (sql: string, name: string, button?: HTMLElement, run?: RunTag) => {
     button?.setAttribute('aria-busy', 'true');
     sayLive(null);
     try {
       const plan = await live.explain(sql);
-      const failed = play(plan, name, button);
+      const failed = play(plan, name, button, run);
       if (failed) sayLive(failed);
     } catch (e) {
       sayLive(e instanceof Error ? e.message : String(e));
@@ -221,12 +258,14 @@ export function mountTrips({ reducedMotion, onDemoCatalog }: TripsOptions): Trip
       const run = el('button', 'trip-play', q.title);
       run.type = 'button';
       run.setAttribute('aria-pressed', 'false');
-      run.addEventListener('click', () => (on ? playLive(q.sql, q.title, run) : play(q.plan, q.title, run)));
+      const isOn = on && fixed.get(q.id) === true;
+      const tag = { id: q.id, withFix: isOn };
+      run.addEventListener('click', () => (on ? playLive(q.sql, q.title, run, tag) : play(q.plan, q.title, run, tag)));
       head.append(run);
-      li.append(head, el('p', 'trip-story', q.story));
+      // Once its fix is in, the story is the fix's: the old one ("there is no index") is no longer true.
+      li.append(head, el('p', 'trip-story', isOn && q.fix ? q.fix.says : q.story));
       if (q.fix) {
         const fix = q.fix;
-        const isOn = on && fixed.get(q.id) === true;
         const label = on ? (isOn ? `Undo: ${fix.label.toLowerCase()}` : `Apply: ${fix.label.toLowerCase()}`) : fix.label;
         const button = el('button', 'trip-fix', label);
         button.type = 'button';
@@ -234,20 +273,21 @@ export function mountTrips({ reducedMotion, onDemoCatalog }: TripsOptions): Trip
         button.dataset.on = String(isOn);
         button.setAttribute('aria-pressed', 'false');
         button.addEventListener('click', async () => {
-          if (!on) return play(fix.plan, `${q.title}, ${fix.label.toLowerCase()}`, button);
+          if (!on) return play(fix.plan, `${q.title}, ${fix.label.toLowerCase()}`, button, { id: q.id, withFix: true });
           button.setAttribute('aria-busy', 'true');
           sayLive(null);
           try {
             await live.run(isOn ? fix.undo : fix.sql);
             await refreshCity(); // redraws, and renders this list again
             const again = [...document.querySelectorAll<HTMLElement>('.trip-play')][DEMO_QUERIES.indexOf(q)];
-            await playLive(q.sql, isOn ? q.title : `${q.title}, ${fix.label.toLowerCase()}`, again);
+            await playLive(q.sql, isOn ? q.title : `${q.title}, ${fix.label.toLowerCase()}`, again, { id: q.id, withFix: !isOn, changed: true });
           } catch (e) {
             sayLive(e instanceof Error ? e.message : String(e));
             button.removeAttribute('aria-busy');
           }
         });
-        li.append(button, el('p', 'trip-fix-says', fix.says));
+        li.append(button);
+        if (!isOn) li.append(el('p', 'trip-fix-says', fix.says));
       }
       const sql = el('details', 'trip-sql');
       sql.append(el('summary', undefined, 'SQL'), el('pre', undefined, q.sql));

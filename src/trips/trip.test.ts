@@ -134,3 +134,26 @@ describe('trip routes', () => {
     }
   });
 });
+
+describe('comparing runs', () => {
+  it('q3 with its index: far fewer rows read, many times faster', async () => {
+    const { tripWork, compareWork } = await import('./trip');
+    const before = tripWork(buildTrip(q3, city));
+    const after = tripWork(buildTrip(q3Fixed, city));
+    expect(before.read).toBeGreaterThan(800_000);
+    expect(after.read).toBeLessThan(1000);
+    expect(compareWork(before, after, ['Before', 'With the index'])).toMatch(/Before: 70 ms, 87\dk rows read\. With the index: 0\.5 ms, .* 138× faster\./);
+  });
+
+  it('q1 with statistics: says how the guess changed', async () => {
+    const { tripWork, compareWork } = await import('./trip');
+    const line = compareWork(tripWork(buildTrip(q1, city)), tripWork(buildTrip(q1Fixed, city)), ['Before', 'After']);
+    expect(line).toMatch(/worst guess: \d+× off, now/);
+  });
+
+  it('undoing a fix reads the other way, rounded the same', async () => {
+    const { tripWork, compareWork } = await import('./trip');
+    const line = compareWork(tripWork(buildTrip(q3Fixed, city)), tripWork(buildTrip(q3, city)), ['With the index', 'Without it']);
+    expect(line).toMatch(/ 138× slower\.$/);
+  });
+});

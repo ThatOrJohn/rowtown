@@ -10,6 +10,14 @@ import type { Trip, TripState } from '../trips/trip';
 export interface StyleOptions {
   /** Skip intro motion and show the finished city at once. */
   reducedMotion: boolean;
+  /** Where a view of the same city was looking (CityView.viewpoint()), to look there again after a redraw. */
+  viewpoint?: CameraSnapshot;
+}
+
+/** A view's camera, opaque outside its style; a style ignores another style's snapshot. */
+export interface CameraSnapshot {
+  style: string;
+  [k: string]: unknown;
 }
 
 export interface LegendSwatch {
@@ -19,9 +27,9 @@ export interface LegendSwatch {
 }
 
 /** The facts a city shows, the same in every style. */
-export type Meaning = 'table' | 'road' | 'dirtRoad' | 'index' | 'rls' | 'trigger' | 'toast';
+export type Meaning = 'table' | 'road' | 'dirtRoad' | 'index' | 'statistics' | 'rls' | 'trigger' | 'toast';
 
-export const MEANINGS: Meaning[] = ['table', 'road', 'dirtRoad', 'index', 'rls', 'trigger', 'toast'];
+export const MEANINGS: Meaning[] = ['table', 'road', 'dirtRoad', 'index', 'statistics', 'rls', 'trigger', 'toast'];
 
 export interface CityView {
   /** The building id under a viewport point, or null. */
@@ -30,6 +38,8 @@ export interface CityView {
   highlight(buildingId: string | null): void;
   /** District colours, in layout district order. */
   districtSwatches(): LegendSwatch[];
+  /** Where it's looking now, or null while it still frames the city by itself (never moved). */
+  viewpoint(): CameraSnapshot | null;
   /** Start showing a trip (a query's plan acted out); the scene draws it at any moment. One at a time. */
   trip(trip: Trip): TripScene;
   dispose(): void;

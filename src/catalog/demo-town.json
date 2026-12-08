@@ -42,6 +42,7 @@
      "partial": false
     }
    ],
+   "statistics": [],
    "seqScans": 4,
    "idxScans": 0
   },
@@ -94,6 +95,7 @@
      "partial": false
     }
    ],
+   "statistics": [],
    "seqScans": 5,
    "idxScans": 0
   },
@@ -137,6 +139,7 @@
      "partial": false
     }
    ],
+   "statistics": [],
    "seqScans": 3,
    "idxScans": 0
   },
@@ -204,6 +207,7 @@
      "partial": false
     }
    ],
+   "statistics": [],
    "seqScans": 5,
    "idxScans": 0
   },
@@ -292,6 +296,7 @@
      "partial": false
     }
    ],
+   "statistics": [],
    "seqScans": 11,
    "idxScans": 250000
   },
@@ -359,6 +364,7 @@
      "partial": false
     }
    ],
+   "statistics": [],
    "seqScans": 3,
    "idxScans": 0
   },
@@ -441,6 +447,7 @@
      "partial": false
     }
    ],
+   "statistics": [],
    "seqScans": 8,
    "idxScans": 1
   },
@@ -483,6 +490,7 @@
      "partial": false
     }
    ],
+   "statistics": [],
    "seqScans": 3,
    "idxScans": 0
   },
@@ -545,6 +553,7 @@
      "partial": false
     }
    ],
+   "statistics": [],
    "seqScans": 4,
    "idxScans": 0
   },
@@ -607,6 +616,7 @@
      "partial": false
     }
    ],
+   "statistics": [],
    "seqScans": 3,
    "idxScans": 0
   },
@@ -649,6 +659,7 @@
      "partial": false
     }
    ],
+   "statistics": [],
    "seqScans": 2,
    "idxScans": 0
   },
@@ -691,6 +702,7 @@
      "partial": false
     }
    ],
+   "statistics": [],
    "seqScans": 4,
    "idxScans": 0
   }

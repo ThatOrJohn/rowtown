@@ -44,7 +44,7 @@ import {
 } from './kit/paperkit-3d.js';
 import type { Hinge, PaperTextures } from './kit/paperkit-3d.js';
 import type { Building, CityLayout, Point } from '../../layout/types';
-import type { CityView, Style, StyleOptions, TripScene } from '../style';
+import type { CameraSnapshot, CityView, Style, StyleOptions, TripScene } from '../style';
 import type { Trip, TripState } from '../../trips/trip';
 import { tripTags } from '../../trips/tags';
 
@@ -74,6 +74,8 @@ const C = {
   highlightDirt: '#d9573f',
   /** Trips: the plan's routes (blue tissue) and its crates. */
   route: '#9fb2d4',
+  /** Extended statistics: a surveyor's flag. */
+  flag: '#4f9a62',
   crate: '#e8a33c',
   ink: '#33241a',
 };
@@ -96,6 +98,10 @@ export const papercraft: Style = {
     dirtRoad: {
       label: 'Foreign key with no index: a dirt road and a cone',
       color: `repeating-linear-gradient(90deg, ${C.rut} 0 3px, ${C.dirt} 3px 6px)`,
+    },
+    statistics: {
+      label: 'Surveyor’s flag on the roof: extended statistics, so the planner knows how columns relate',
+      color: `linear-gradient(90deg, ${'#33241a'} 0 2px, transparent 2px), conic-gradient(from 90deg at 2px 50%, #4f9a62 0 60deg, transparent 60deg)`,
     },
     index: {
       label: 'Elevator shaft on the front: one per secondary index',
@@ -198,6 +204,14 @@ class PapercraftView implements CityView {
     this.controls.maxPolarAngle = 1.13;
     this.controls.screenSpacePanning = false;
     this.fitCamera();
+    const cam = options.viewpoint;
+    if (cam?.style === 'papercraft' && Array.isArray(cam.position) && Array.isArray(cam.target)) {
+      this.camera.position.fromArray(cam.position as number[]);
+      this.controls.target.fromArray(cam.target as number[]);
+      this.controls.update();
+      this.moved = true;
+    }
+    this.controls.addEventListener('start', () => (this.moved = true));
 
     onPrint((ms: number, w: number, h: number) => {
       this.stats.prints++;
@@ -623,6 +637,27 @@ class PapercraftView implements CityView {
     }
 
     this.addWallPieces(b, node.userData.front as THREE.Object3D);
+
+    // Extended statistics: a surveyor's flag at the roof's front corner for each (the planner has measured how the
+    // columns relate). Up to three, then the hover card says the rest.
+    b.statistics.slice(0, 3).forEach((_, k) => {
+      const flag = this.proto('flag', () => {
+        const g = new THREE.Group();
+        const px = Math.max(24, this.prints.pxPerUnit);
+        const pole = makeCard(rect(-0.03, 0, 0.03, 1.15), { paper: this.paper, paint: (P) => P.fill('#33241a'), seed: 530, thickness: 0.03, edgeWidth: 0.01, pxPerUnit: px });
+        const pennant = makeCard(
+          [[0.03, 1.13], [0.55, 0.97], [0.03, 0.8]],
+          { paper: this.paper, paint: (P) => P.fill(C.flag), seed: 531, thickness: 0.02, edgeWidth: 0.02, pxPerUnit: px },
+        );
+        for (const m of [pole, pennant]) m.castShadow = true;
+        g.add(pole, pennant);
+        g.rotation.y = -0.5; // turned to catch the key light
+        g.scale.setScalar(2); // read at town scale: about a floor and a half tall
+        return g;
+      });
+      flag.position.set(b.width / 2 - 0.3 - k * 0.8, 0, b.depth / 2 - 0.35);
+      top.add(flag);
+    });
 
     const r = P2.rng(Math.floor(b.seed * 1e6) + 1);
     const h = hinge(node, {
@@ -1181,6 +1216,13 @@ class PapercraftView implements CityView {
         this.labelLayer.setTags([]);
       },
     };
+  }
+
+  private moved = false;
+
+  viewpoint(): CameraSnapshot | null {
+    if (!this.moved) return null;
+    return { style: 'papercraft', position: this.camera.position.toArray(), target: this.controls.target.toArray() };
   }
 
   districtSwatches() {

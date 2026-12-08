@@ -214,6 +214,7 @@ function fillCard(card: HTMLElement, b: Building, layout: CityLayout) {
   fact('Indexes', `${b.hasPrimaryKey ? 'primary key' : 'no primary key'}${b.elevators ? ` + ${b.elevators}` : ''}`);
   if (b.rls) fact('Security', 'row-level security on');
   if (b.triggers) fact('Triggers', String(b.triggers));
+  if (b.statistics.length) fact('Statistics', b.statistics.join('; '));
   card.append(head, facts);
 
   const out = layout.roads.filter((r) => r.from === b.id);

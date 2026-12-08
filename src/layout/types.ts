@@ -42,6 +42,8 @@ export interface Building {
   hasPrimaryKey: boolean;
   rls: boolean;
   triggers: number;
+  /** Extended statistics objects, described: "orders_status_channel on status, channel". */
+  statistics: string[];
   selfReferences: number;
   referencedBy: number; // incoming foreign keys, self-references excluded
   references: number; // outgoing foreign keys, self-references excluded

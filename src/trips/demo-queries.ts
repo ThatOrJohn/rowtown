@@ -60,7 +60,7 @@ LIMIT 10`,
     plan: q1,
     fix: {
       label: 'With extended statistics',
-      says: 'Statistics that know refunds are always mobile fix the guess, and the planner picks hash joins instead.',
+      says: 'Statistics that know refunds are always mobile improve the guess a lot, and the planner picks a different plan.',
       sql: 'CREATE STATISTICS IF NOT EXISTS orders_status_channel (dependencies, mcv) ON status, channel FROM orders; ANALYZE orders;',
       undo: 'DROP STATISTICS IF EXISTS orders_status_channel; ANALYZE orders;',
       check: "SELECT 1 FROM pg_statistic_ext WHERE stxname = 'orders_status_channel'",

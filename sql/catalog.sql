@@ -2,6 +2,7 @@
 --
 -- Returns one JSON document describing the shape of the database: tables, columns, indexes, foreign keys
 -- and planner statistics. It reads system catalogs and statistics views only, never row data.
+-- Needs Postgres 14 or later (extended statistics on expressions).
 -- The output matches the Catalog type in src/catalog/types.ts.
 --
 --   psql "$DATABASE_URL" -XAtf sql/catalog.sql > catalog.json
@@ -75,6 +76,23 @@ select json_build_object(
         from pg_index ix
         join pg_class ic on ic.oid = ix.indexrelid
         where ix.indrelid = r.oid
+      ), '[]'),
+      'statistics', coalesce((
+        select json_agg(json_build_object(
+          'name', x.stxname,
+          'columns', coalesce((
+            select json_agg(a.attname order by k.ord)
+            from unnest(x.stxkeys::int2[]) with ordinality k(attnum, ord)
+            join pg_attribute a on a.attrelid = x.stxrelid and a.attnum = k.attnum
+          ), '[]'),
+          'expressions', to_json(coalesce(pg_get_statisticsobjdef_expressions(x.oid), '{}'::text[])),
+          'kinds', (
+            select json_agg(case k when 'd' then 'ndistinct' when 'f' then 'dependencies' when 'm' then 'mcv' else 'expressions' end)
+            from unnest(x.stxkind) k
+          )
+        ) order by x.stxname)
+        from pg_statistic_ext x
+        where x.stxrelid = r.oid
       ), '[]'),
       'seqScans', s.seq_scan,
       'idxScans', s.idx_scan
