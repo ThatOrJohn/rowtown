@@ -26,18 +26,37 @@ const useDemo = document.getElementById('use-demo')!;
 let layout: CityLayout;
 let view: CityView | null = null;
 let style: Style = styleById(params.get('style') ?? localStorage.getItem(STYLE_KEY));
+/** The demo town as drawn: the bundled catalog, or the live town's once it runs (with any indexes added). */
+let demoCatalog: Catalog = demoTown;
+let showing: Catalog | null = null;
 const timings = { layoutMs: 0, mountMs: 0 };
 
 const panel = mountPanel(host, { styles: STYLES, onStyle: (id) => setStyle(styleById(id)) });
-const trips = mountTrips({ reducedMotion });
+const trips = mountTrips({
+  reducedMotion,
+  onDemoCatalog(catalog) {
+    const wasShowing = showing === demoCatalog;
+    const changed = shape(catalog) !== shape(demoCatalog);
+    demoCatalog = catalog;
+    if (wasShowing) {
+      if (changed) openCatalog(catalog, [], { demo: true, quiet: true });
+      else showing = catalog;
+    }
+  },
+});
+
+/** What the city is drawn from, for telling whether a live change needs a redraw (rows, columns, keys, indexes). */
+function shape(c: Catalog): string {
+  return JSON.stringify([c.tables, c.foreignKeys]);
+}
 
 /** Draw the current layout in the current style. */
-function mount() {
+function mount(quiet = false) {
   trips.detach();
   view?.dispose();
   document.body.dataset.style = style.id;
   const t = performance.now();
-  view = style.mount(host, layout, { reducedMotion });
+  view = style.mount(host, layout, { reducedMotion: reducedMotion || quiet });
   timings.mountMs = performance.now() - t;
   panel.attach(view, style);
   trips.attach(view);
@@ -60,8 +79,11 @@ function setStyle(next: Style) {
   mount();
 }
 
-/** Lay out a catalog and draw it. Returns an error message if it can't be drawn. */
-function openCatalog(catalog: Catalog, notes: string[] = []): string | null {
+/**
+ * Lay out a catalog and draw it. Returns an error message if it can't be drawn. `demo`: it's the demo town (its
+ * queries apply); `quiet`: a redraw of the same town after a change, so no build-up.
+ */
+function openCatalog(catalog: Catalog, notes: string[] = [], { demo = false, quiet = false } = {}): string | null {
   const t = performance.now();
   let next: CityLayout;
   try {
@@ -72,9 +94,10 @@ function openCatalog(catalog: Catalog, notes: string[] = []): string | null {
   }
   timings.layoutMs = performance.now() - t;
   layout = next;
+  showing = catalog;
   panel.setCity(layout, notes);
-  trips.setCity(layout, catalog === demoTown);
-  mount();
+  trips.setCity(layout, demo);
+  mount(quiet);
   return null;
 }
 
@@ -94,7 +117,7 @@ function openImported(catalog: Catalog, notes: string[]): string | null {
 useDemo.addEventListener('click', () => {
   localStorage.removeItem(CATALOG_KEY);
   useDemo.hidden = true;
-  openCatalog(demoTown);
+  openCatalog(demoCatalog, [], { demo: true });
 });
 
 mountImporter({ open: openImported });
@@ -108,5 +131,5 @@ if (synthetic > 0) {
   useDemo.hidden = false;
 } else {
   if (remembered) localStorage.removeItem(CATALOG_KEY); // unreadable: forget it
-  openCatalog(demoTown);
+  openCatalog(demoTown, [], { demo: true });
 }

@@ -27,7 +27,34 @@
 
       <section class="trips" aria-labelledby="trips-title">
         <h2 id="trips-title">Trips: queries acted out</h2>
+        <div class="live" id="live" hidden>
+          <div class="live-off" id="live-off">
+            <button type="button" class="live-start" id="live-start">Run the town for real</button>
+            <p class="live-note">
+              Builds the demo town's 1.8 million rows in a Postgres inside this browser (PGlite), about 20 s the first
+              time. Then queries run live, and fixes change the city.
+            </p>
+          </div>
+          <div class="live-busy" id="live-busy" hidden>
+            <progress id="live-progress" max="1"></progress>
+            <p class="live-note" id="live-status" aria-live="polite"></p>
+          </div>
+          <div class="live-on" id="live-on" hidden>
+            <p class="live-note"><span class="live-dot" aria-hidden="true"></span> Live: queries run in this browser's Postgres, and are rolled back.</p>
+            <button type="button" class="link-button" id="live-reset">Rebuild the town, undoing every change</button>
+          </div>
+          <p class="importer-error" id="live-error" role="alert" hidden></p>
+        </div>
         <ul class="trip-list" id="trip-list"></ul>
+        <form class="live-sql" id="live-sql" hidden>
+          <label class="field-label" for="live-sql-text">Your SQL on the demo town</label>
+          <textarea id="live-sql-text" class="field" rows="4" spellcheck="false" autocomplete="off"
+            placeholder="SELECT … plays as a trip. CREATE INDEX, CREATE STATISTICS, ANALYZE … change the city."></textarea>
+          <div class="live-sql-row">
+            <button type="submit" class="trip-play">Run</button>
+            <span class="live-note" id="live-sql-status" aria-live="polite"></span>
+          </div>
+        </form>
         <button type="button" class="link-button" id="open-plan">Play your own query plan…</button>
       </section>
 

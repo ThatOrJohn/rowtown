@@ -17,7 +17,8 @@ It's meant to be fun to look at first, then useful, then a good way to learn how
 ```sh
 npm install
 npm run dev     # http://localhost:5173
-npm test        # layout tests
+npm test        # layout and trip tests
+npm run test:live   # the live demo town in PGlite (seeds 1.8M rows, ~20 s)
 npm run build
 npm run gen:catalog   # reseed the demo town in PGlite (~10 s) and regenerate its catalog JSON
 ```
@@ -36,6 +37,12 @@ To watch a query travel your city, run it with `EXPLAIN (ANALYZE, FORMAT JSON)` 
 "Play your own query plan…". ANALYZE really runs the query, so wrap writes in `BEGIN; … ROLLBACK;`. The demo town
 has four recorded queries ready to play, three with a fix to compare.
 
+"Run the town for real" builds the demo town in a Postgres inside the browser (PGlite in a worker, kept in IndexedDB:
+about 20 s the first time, a few seconds after). Then its queries run live, a fix is applied to the town (an index
+adds an elevator, and can pave a dirt road) before the query runs again, and your own SQL runs too: a query plays as
+a trip (always rolled back), anything else (CREATE INDEX, CREATE STATISTICS, ANALYZE) changes the town and the city
+is redrawn from it. "Rebuild the town" undoes every change.
+
 Code map:
 
 - `src/demo/seed.ts`: the demo town's schema and seed, from Plan Yard
@@ -53,6 +60,9 @@ Code map:
   places it (scans at their buildings, joins, sorts and aggregates at street corners, the result at a dock), routes
   rows along the streets and times the show; `tripState(trip, t)` says what is where at any moment, so styles only
   draw a state and the player can scrub. Recorded demo plans in `fixtures/`
+- `src/live/`: the demo town's live Postgres. `town.ts` seeds it, plays a query under EXPLAIN ANALYZE inside a
+  rolled-back transaction, runs changes and reads the catalog back; `worker.ts` runs that off the main thread;
+  `client.ts` is the page's handle
 - `src/app/`: panel, legend, hover card, the importer, and the trip list and player; they read the layout and
   trips, never the style's internals
 
@@ -135,9 +145,9 @@ a style.
   *Done: importer (paste, file, drop), layout of 500 tables in about 0.6 s, signs that thin out at a distance.*
 - **M3 Trips.** Run a query in PGlite, take its `EXPLAIN ANALYZE` plan, and act it out as traffic.
   Reuse Plan Yard's plan parser and choreographer. *Done: recorded demo plans and pasted plans, played in both
-  styles with a scrubbable player, captions and tags that name the misestimate. Not yet: running queries live in
-  PGlite (the demo plays recordings).*
+  styles with a scrubbable player, captions and tags that name the misestimate; the demo town runs live in PGlite.*
 - **M4 Learning mode.** Edit tables, add indexes and statistics, and watch the city and the routes change.
+  *Started: fixes and your own SQL change the live town, and the city redraws from it.*
   Puzzle levels: "get this delivery under N floors visited."
 - **Later, maybe:**
   - Health inspector: unindexed foreign keys, unused indexes, bloat, shown as city problems

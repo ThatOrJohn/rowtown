@@ -15,7 +15,8 @@ export interface DemoQuery {
   story: string;
   sql: string;
   plan: unknown;
-  fix?: { label: string; says: string; sql: string; plan: unknown };
+  /** sql applies it, undo takes it away, check returns a row while it's in place (all run on the live town). */
+  fix?: { label: string; says: string; sql: string; undo: string; check: string; plan: unknown };
 }
 
 export const DEMO_QUERIES: DemoQuery[] = [
@@ -34,7 +35,9 @@ ORDER BY o.created_at DESC`,
     fix: {
       label: 'With an index on sku',
       says: 'The index takes the trip straight to the 35 rows: about 140 times faster.',
-      sql: 'CREATE INDEX order_items_sku_idx ON order_items (sku);',
+      sql: 'CREATE INDEX IF NOT EXISTS order_items_sku_idx ON order_items (sku);',
+      undo: 'DROP INDEX IF EXISTS order_items_sku_idx;',
+      check: "SELECT 1 FROM pg_indexes WHERE indexname = 'order_items_sku_idx'",
       plan: q3Fixed,
     },
   },
@@ -58,7 +61,9 @@ LIMIT 10`,
     fix: {
       label: 'With extended statistics',
       says: 'Statistics that know refunds are always mobile fix the guess, and the planner picks hash joins instead.',
-      sql: 'CREATE STATISTICS orders_status_channel (dependencies, mcv) ON status, channel FROM orders; ANALYZE orders;',
+      sql: 'CREATE STATISTICS IF NOT EXISTS orders_status_channel (dependencies, mcv) ON status, channel FROM orders; ANALYZE orders;',
+      undo: 'DROP STATISTICS IF EXISTS orders_status_channel; ANALYZE orders;',
+      check: "SELECT 1 FROM pg_statistic_ext WHERE stxname = 'orders_status_channel'",
       plan: q1Fixed,
     },
   },
@@ -92,7 +97,9 @@ LIMIT 10`,
     fix: {
       label: 'With statistics on lateness',
       says: 'The guess is now about right, and the plan stays the same: a good guess does not always mean a new plan.',
-      sql: 'CREATE STATISTICS shipments_days ON (delivered_at - shipped_at) FROM shipments; ANALYZE shipments;',
+      sql: 'CREATE STATISTICS IF NOT EXISTS shipments_days ON (delivered_at - shipped_at) FROM shipments; ANALYZE shipments;',
+      undo: 'DROP STATISTICS IF EXISTS shipments_days; ANALYZE shipments;',
+      check: "SELECT 1 FROM pg_statistic_ext WHERE stxname = 'shipments_days'",
       plan: q4Fixed,
     },
   },

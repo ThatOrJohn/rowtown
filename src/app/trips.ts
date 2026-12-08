@@ -1,7 +1,10 @@
 // Trips in the app: the list of queries to play, the player bar (play, pause, scrub, speed, captions), and the
 // dialog for a plan of your own. The trip itself is pure data (../trips/trip); the view draws it.
 
+import type { Catalog } from '../catalog/types';
 import type { CityLayout } from '../layout/types';
+import { LiveTown } from '../live/client';
+import { isPlayable } from '../live/sql';
 import type { CityView, TripScene } from '../styles/style';
 import { DEMO_QUERIES } from '../trips/demo-queries';
 import { buildTrip, tripState } from '../trips/trip';
@@ -25,7 +28,15 @@ export interface Trips {
   attach(view: CityView): void;
 }
 
-export function mountTrips({ reducedMotion }: { reducedMotion: boolean }): Trips {
+const LIVE_KEY = 'rowtown.live';
+
+export interface TripsOptions {
+  reducedMotion: boolean;
+  /** The live demo town's catalog changed (an index added, a rebuild): redraw the demo town from it, quietly. */
+  onDemoCatalog(catalog: Catalog): void;
+}
+
+export function mountTrips({ reducedMotion, onDemoCatalog }: TripsOptions): Trips {
   let layout: CityLayout | null = null;
   let view: CityView | null = null;
   let trip: Trip | null = null;
@@ -126,31 +137,117 @@ export function mountTrips({ reducedMotion }: { reducedMotion: boolean }): Trips
   speedSel.addEventListener('change', () => (speed = Number(speedSel.value) || 1));
   $('player-close').addEventListener('click', end);
 
-  // The demo town's queries: each with its story, and its fix when there is one.
-  const renderList = (demo: boolean) => {
+  // The live town: off (recorded plans), opening (seeding the first time), or on (queries run for real).
+  const live = new LiveTown();
+  let liveState: 'off' | 'opening' | 'on' = 'off';
+  let demoShowing = false;
+  const fixed = new Map<string, boolean>();
+  const liveError = $('live-error');
+  const sayLive = (msg: string | null) => {
+    liveError.textContent = msg ?? '';
+    liveError.hidden = !msg;
+  };
+  const showLive = () => {
+    $('live').hidden = !demoShowing;
+    $('live-off').hidden = liveState !== 'off';
+    $('live-busy').hidden = liveState !== 'opening';
+    $('live-on').hidden = liveState !== 'on';
+    $('live-sql').hidden = !demoShowing || liveState !== 'on';
+  };
+  live.onProgress = (p) => {
+    $<HTMLProgressElement>('live-progress').value = p.of ? p.step / p.of : 0;
+    $('live-status').textContent = p.of > 1 ? `${p.text} (${p.step + 1} of ${p.of})` : p.text;
+  };
+
+  /** Ask the live town for its catalog and which fixes are in, then redraw the demo town from it. */
+  const refreshCity = async () => {
+    const [catalog, ...states] = await Promise.all([
+      live.catalog(),
+      ...DEMO_QUERIES.map((q) => (q.fix ? live.exists(q.fix.check) : Promise.resolve(false))),
+    ]);
+    DEMO_QUERIES.forEach((q, i) => fixed.set(q.id, states[i] as boolean));
+    onDemoCatalog(catalog as Catalog);
+  };
+
+  const goLive = async (rebuild = false) => {
+    liveState = 'opening';
+    sayLive(null);
+    end();
+    showLive();
+    try {
+      await (rebuild ? live.reset() : live.open());
+      liveState = 'on';
+      localStorage.setItem(LIVE_KEY, '1');
+      await refreshCity();
+    } catch (e) {
+      liveState = 'off';
+      sayLive(`The town's Postgres couldn't start: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    showLive();
+    renderList();
+  };
+  $('live-start').addEventListener('click', () => goLive());
+  $('live-reset').addEventListener('click', () => goLive(true));
+
+  /** Run a query on the live town and play it. Errors are Postgres's own words, shown under the switch. */
+  const playLive = async (sql: string, name: string, button?: HTMLElement) => {
+    button?.setAttribute('aria-busy', 'true');
+    sayLive(null);
+    try {
+      const plan = await live.explain(sql);
+      const failed = play(plan, name, button);
+      if (failed) sayLive(failed);
+    } catch (e) {
+      sayLive(e instanceof Error ? e.message : String(e));
+    } finally {
+      button?.removeAttribute('aria-busy');
+    }
+  };
+
+  // The demo town's queries: each with its story, and its fix when there is one. Recorded plans until the town
+  // runs live; then each runs for real, and a fix is applied to (or taken from) the town before it runs again.
+  const renderList = () => {
     const list = $('trip-list');
     list.replaceChildren();
-    if (!demo) {
+    showLive();
+    if (!demoShowing) {
       list.append(el('li', 'trip-empty', 'Play a query plan from this database to see it travel the city.'));
       return;
     }
+    const on = liveState === 'on';
     for (const q of DEMO_QUERIES) {
       const li = el('li', 'trip-item');
       const head = el('div', 'trip-head');
       const run = el('button', 'trip-play', q.title);
       run.type = 'button';
       run.setAttribute('aria-pressed', 'false');
-      run.addEventListener('click', () => play(q.plan, q.title, run));
+      run.addEventListener('click', () => (on ? playLive(q.sql, q.title, run) : play(q.plan, q.title, run)));
       head.append(run);
       li.append(head, el('p', 'trip-story', q.story));
       if (q.fix) {
-        const fix = el('button', 'trip-fix', q.fix.label);
-        fix.type = 'button';
-        fix.title = q.fix.sql;
-        fix.setAttribute('aria-pressed', 'false');
-        fix.addEventListener('click', () => play(q.fix!.plan, `${q.title}, ${q.fix!.label.toLowerCase()}`, fix));
-        const says = el('p', 'trip-fix-says', q.fix.says);
-        li.append(fix, says);
+        const fix = q.fix;
+        const isOn = on && fixed.get(q.id) === true;
+        const label = on ? (isOn ? `Undo: ${fix.label.toLowerCase()}` : `Apply: ${fix.label.toLowerCase()}`) : fix.label;
+        const button = el('button', 'trip-fix', label);
+        button.type = 'button';
+        button.title = isOn ? fix.undo : fix.sql;
+        button.dataset.on = String(isOn);
+        button.setAttribute('aria-pressed', 'false');
+        button.addEventListener('click', async () => {
+          if (!on) return play(fix.plan, `${q.title}, ${fix.label.toLowerCase()}`, button);
+          button.setAttribute('aria-busy', 'true');
+          sayLive(null);
+          try {
+            await live.run(isOn ? fix.undo : fix.sql);
+            await refreshCity(); // redraws, and renders this list again
+            const again = [...document.querySelectorAll<HTMLElement>('.trip-play')][DEMO_QUERIES.indexOf(q)];
+            await playLive(q.sql, isOn ? q.title : `${q.title}, ${fix.label.toLowerCase()}`, again);
+          } catch (e) {
+            sayLive(e instanceof Error ? e.message : String(e));
+            button.removeAttribute('aria-busy');
+          }
+        });
+        li.append(button, el('p', 'trip-fix-says', fix.says));
       }
       const sql = el('details', 'trip-sql');
       sql.append(el('summary', undefined, 'SQL'), el('pre', undefined, q.sql));
@@ -158,6 +255,33 @@ export function mountTrips({ reducedMotion }: { reducedMotion: boolean }): Trips
       list.append(li);
     }
   };
+
+  // Your own SQL on the live town: a query plays as a trip; anything else (CREATE INDEX…) changes the city.
+  const sqlText = $<HTMLTextAreaElement>('live-sql-text');
+  const sqlStatus = $('live-sql-status');
+  $<HTMLFormElement>('live-sql').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const sql = sqlText.value.trim();
+    if (!sql) return;
+    const submit = (e.target as HTMLFormElement).querySelector('button')!;
+    submit.setAttribute('aria-busy', 'true');
+    sqlStatus.textContent = 'Running…';
+    try {
+      if (isPlayable(sql)) {
+        await playLive(sql, 'Your query');
+        sqlStatus.textContent = '';
+      } else {
+        await live.run(sql);
+        await refreshCity();
+        sqlStatus.textContent = 'Done. The city is redrawn from the town as it is now.';
+      }
+    } catch (err) {
+      sqlStatus.textContent = '';
+      sayLive(err instanceof Error ? err.message : String(err));
+    } finally {
+      submit.removeAttribute('aria-busy');
+    }
+  });
 
   // Your own plan.
   const dialog = $<HTMLDialogElement>('plan-dialog');
@@ -190,7 +314,11 @@ export function mountTrips({ reducedMotion }: { reducedMotion: boolean }): Trips
     setCity(next, demo) {
       end();
       layout = next;
-      renderList(demo);
+      const first = !demoShowing && demo;
+      demoShowing = demo;
+      renderList();
+      // Live last time in this browser: open it again (a few seconds once seeded).
+      if (first && liveState === 'off' && localStorage.getItem(LIVE_KEY) === '1') void goLive();
     },
     detach() {
       scene?.dispose();
