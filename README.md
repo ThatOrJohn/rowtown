@@ -1,0 +1,111 @@
+# Rowtown
+
+**Your database, as a city.** Tables are buildings, foreign keys are roads, and every query is a trip across town.
+
+Rowtown reads a Postgres schema and its statistics and draws a city you can walk around: big tables become
+towers, hub tables end up downtown, and a missing index looks like what it is, a dirt road where a highway
+should be. Run a query and watch its plan travel the streets. Add the index, and watch the next trip take the
+shortcut.
+
+It's meant to be fun to look at first, then useful, then a good way to learn how Postgres actually works.
+
+> Status: just starting. Nothing here runs yet. This README is the plan.
+
+## The metaphor
+
+| Database | City |
+| --- | --- |
+| Table | Building |
+| Column count | Footprint (width) |
+| Row count (`reltuples`) | Height, on a log scale |
+| Foreign key | Road between two buildings |
+| Highly referenced table | Downtown: where the roads meet |
+| Schema | District |
+| Index | Elevator or express lane, straight to the right floor |
+| View | Billboard |
+| Partitioned table | Campus of several buildings |
+| TOAST storage | Basement |
+| RLS policy | Gated fence |
+| Trigger | Tripwire at the door |
+
+Queries (later milestones):
+
+| Plan node | Trip |
+| --- | --- |
+| Seq Scan | A truck that stops at every floor |
+| Index Scan | An elevator straight to the floors it needs |
+| Hash Join | A depot where two routes meet and get sorted |
+| Sort / Aggregate | A warehouse where crates are stacked and counted |
+| Bad row estimate | A truck sized for 20 crates that arrives with 1,902 |
+
+## Art styles
+
+Look and data are kept separate. The city is laid out once, as plain data (lots, roads, heights). A **style**
+decides how it's drawn and how it moves.
+
+- **Papercraft** (default, the first style): pop-up paper buildings on a fold-out board. Scene changes fold the
+  city flat and raise the next one. Carried over from Plan Yard.
+- Candidates for later: hand-drawn doodle, flat-ink screen print, motion-graphics styles.
+
+A style is a module that provides:
+
+- sprites or meshes for each building type, road and prop
+- a palette and type treatment
+- transitions (how a city appears, changes and goes away)
+- small effects for state: a building that's working, a road under load, a problem worth flagging
+
+Switching styles should never change the layout. Anything that depends on the data lives in the layout, never in
+a style.
+
+## Where the data comes from
+
+1. **The demo town** (built in): a 12-table marketplace seeded in the browser with PGlite, about 1.8 million
+   rows, with realistic traps planted on purpose: an unindexed SKU column, correlated columns the planner gets
+   wrong, a skewed expression. Nothing to install.
+2. **Your database** (read-only): one catalog query returns the shape of your schema as JSON, built from
+   `pg_class`, `pg_attribute`, `pg_constraint`, `pg_index` and `pg_stat_user_tables`. It reads metadata and
+   statistics only, never row data. Paste the JSON in, or run it from the CLI.
+
+## Roadmap
+
+- **M0 Static city.** Catalog JSON → layout → papercraft render of the demo town. No interaction yet.
+  The question this answers: is it fun to look at?
+- **M1 Style option.** Pull the papercraft look behind the style interface and add a second style to prove the
+  separation holds. Style picker in the UI.
+- **M2 Your database.** The catalog query, a JSON importer, and layouts that stay readable from 5 tables up to 500.
+- **M3 Trips.** Run a query in PGlite, take its `EXPLAIN ANALYZE` plan, and act it out as traffic.
+  Reuse Plan Yard's plan parser and choreographer.
+- **M4 Learning mode.** Edit tables, add indexes and statistics, and watch the city and the routes change.
+  Puzzle levels: "get this delivery under N floors visited."
+- **Later, maybe:**
+  - Health inspector: unindexed foreign keys, unused indexes, bloat, shown as city problems
+  - Time-lapse of migration history
+  - Live traffic from `pg_stat_statements`
+  - Shareable poster of your city
+
+## Hard problems to solve early
+
+- **Height scale.** Row counts run from single digits to millions, so height needs a log scale with readable
+  labels. On a linear scale you get one skyscraper and a field of sheds.
+- **Layout.** Turning a foreign-key graph into a street grid that still reads as a city. First attempt: a
+  force-directed layout snapped to a grid, with districts per schema and the most referenced tables at the centre.
+- **Legibility.** Names, row counts and key relationships still need to be readable at a glance. A pretty city
+  you can't read isn't worth much.
+
+## Carried over from Plan Yard
+
+- The PGlite seed for the demo town and its planted traps
+- The `EXPLAIN` plan parser and choreographer, plus recorded plan fixtures for four queries
+- The papercraft rendering approach and its fold transitions
+
+Not carried over: the phone/projector pairing, Realtime and the Worker deploy. Those were for a live demo.
+
+## Prior art
+
+- **CodeCity** (Richard Wettel): classes as buildings. It shows the city metaphor works for software structure.
+- **Gource**: version history as an animation.
+- **SQL Murder Mystery**, the **Zachtronics** puzzle games: learning by solving.
+
+## License
+
+TBD.
