@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <title>Rowtown</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='3' y='12' width='8' height='17' fill='%23e2684c'/><rect x='12' y='4' width='9' height='25' fill='%2338527f'/><rect x='22' y='16' width='7' height='13' fill='%23e8b13d'/></svg>" />
+  </head>
+  <body>
+    <main id="city" aria-label="City view of the database"></main>
+
+    <aside class="panel" aria-labelledby="town-title">
+      <header>
+        <p class="eyebrow">Rowtown</p>
+        <h1 id="town-title"></h1>
+        <p class="stats" id="town-stats"></p>
+      </header>
+
+      <section aria-labelledby="problems-title" class="problems" id="problems-section" hidden>
+        <h2 id="problems-title">Dirt roads: foreign keys with no index</h2>
+        <ul id="problems"></ul>
+        <p class="problems-minor" id="problems-minor"></p>
+      </section>
+
+      <details class="legend" open>
+        <summary>How to read the city</summary>
+        <div class="legend-grid">
+          <figure class="ruler" id="ruler" aria-label="Height scale"></figure>
+          <ul class="keys">
+            <li><span class="key key-building"></span>Table: taller means more rows, wider means more columns</li>
+            <li><span class="key key-road"></span>Foreign key, with an index</li>
+            <li><span class="key key-dirt"></span>Foreign key with no index: a dirt road and a cone</li>
+            <li><span class="key key-glass"></span>Elevator shaft on the front: one per secondary index</li>
+            <li><span class="key key-fence"></span>Fence: row-level security</li>
+            <li><span class="key key-wire"></span>Red stripe at the door: trigger</li>
+            <li><span class="key key-hatch"></span>Basement hatch: TOAST storage</li>
+          </ul>
+          <ul class="keys districts" id="districts" aria-label="Schemas"></ul>
+        </div>
+      </details>
+      <p class="hint">Drag to turn, scroll to zoom, right-drag to pan. Point at a building for details.</p>
+    </aside>
+
+    <div class="card" id="card" role="status" hidden></div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

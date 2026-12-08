@@ -1,0 +1,150 @@
+// The side panel, legend and hover card. Data-driven; knows nothing about how the city is drawn.
+
+import { formatBytes, formatCount } from '../layout/scale';
+import type { Building, CityLayout } from '../layout/types';
+import type { CityView } from '../styles/style';
+
+const $ = (id: string) => document.getElementById(id)!;
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string) {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+export function mountPanel(layout: CityLayout, view: CityView, host: HTMLElement) {
+  const byId = new Map(layout.buildings.map((b) => [b.id, b]));
+  const { totals } = layout;
+
+  $('town-title').textContent = layout.database;
+  $('town-stats').textContent =
+    `${totals.tables} tables · ${formatCount(totals.rows)} rows · ${totals.roads} roads` +
+    (totals.dirtRoads ? ` · ${totals.dirtRoads} dirt` : '');
+
+  // Problems, each one a button that points the city at it.
+  const all = layout.buildings
+    .flatMap((b) => b.problems.map((p) => ({ b, p })))
+    .sort((x, y) => y.p.cost - x.p.cost);
+  const problems = all.filter((x) => x.p.severity === 'major');
+  const minor = all.filter((x) => x.p.severity === 'minor');
+  if (minor.length > 0) {
+    const names = minor.map((x) => `${x.b.name} (${formatCount(x.b.rows)} rows)`).join(', ');
+    $('problems-minor').textContent = `Also unindexed, but too small to matter: ${names}.`;
+  }
+  if (all.length > 0) {
+    $('problems-section').hidden = false;
+    const list = $('problems');
+    for (const { b, p } of problems) {
+      const li = el('li');
+      const button = el('button', 'problem', p.message);
+      const on = () => view.highlight(b.id);
+      const off = () => view.highlight(null);
+      button.addEventListener('pointerenter', on);
+      button.addEventListener('pointerleave', off);
+      button.addEventListener('focus', on);
+      button.addEventListener('blur', off);
+      li.append(button);
+      list.append(li);
+    }
+  }
+
+  renderRuler(layout);
+
+  const districts = $('districts');
+  for (const s of view.districtSwatches()) {
+    const li = el('li');
+    const key = el('span', 'key');
+    key.style.background = s.color;
+    li.append(key, document.createTextNode(`${s.label} schema`));
+    districts.append(li);
+  }
+
+  // Hover card.
+  const card = $('card');
+  let current: string | null = null;
+  const show = (id: string | null, x: number, y: number) => {
+    if (id !== current) {
+      current = id;
+      view.highlight(id);
+      if (id) fillCard(card, byId.get(id)!, layout);
+      card.hidden = id === null;
+      host.style.cursor = id ? 'pointer' : '';
+    }
+    if (id) {
+      const pad = 18;
+      const w = card.offsetWidth;
+      const h = card.offsetHeight;
+      const left = x + pad + w > innerWidth ? x - pad - w : x + pad;
+      const top = Math.min(innerHeight - h - 8, Math.max(8, y - h / 2));
+      card.style.translate = `${left}px ${top}px`;
+    }
+  };
+  let dragging = false;
+  host.addEventListener('pointerdown', () => (dragging = true));
+  addEventListener('pointerup', () => (dragging = false));
+  host.addEventListener('pointermove', (e) => {
+    if (dragging) return show(null, 0, 0);
+    show(view.pick(e.clientX, e.clientY), e.clientX, e.clientY);
+  });
+  host.addEventListener('pointerleave', () => show(null, 0, 0));
+}
+
+function renderRuler(layout: CityLayout) {
+  const ruler = $('ruler');
+  const ticks = layout.heightTicks;
+  const max = ticks[ticks.length - 1].height;
+  const H = 150;
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 86 ${H + 14}`);
+  svg.setAttribute('width', '86');
+  svg.setAttribute('height', String(H + 14));
+  const line = document.createElementNS(NS, 'line');
+  Object.entries({ x1: 18, x2: 18, y1: 7, y2: H + 7 }).forEach(([k, v]) => line.setAttribute(k, String(v)));
+  line.setAttribute('class', 'ruler-spine');
+  svg.append(line);
+  for (const t of ticks) {
+    const y = 7 + H - (t.height / max) * H;
+    const tick = document.createElementNS(NS, 'line');
+    Object.entries({ x1: 12, x2: 24, y1: y, y2: y }).forEach(([k, v]) => tick.setAttribute(k, String(v)));
+    tick.setAttribute('class', 'ruler-tick');
+    const text = document.createElementNS(NS, 'text');
+    text.setAttribute('x', '30');
+    text.setAttribute('y', String(y + 4));
+    text.textContent = `${t.label} rows`;
+    svg.append(tick, text);
+  }
+  const cap = el('figcaption', undefined, 'Height (log scale)');
+  ruler.append(svg, cap);
+}
+
+function fillCard(card: HTMLElement, b: Building, layout: CityLayout) {
+  card.replaceChildren();
+  const head = el('div', 'card-head');
+  head.append(el('span', 'card-schema', b.schema), el('strong', 'card-name', b.name));
+  const facts = el('dl', 'card-facts');
+  const fact = (k: string, v: string) => facts.append(el('dt', undefined, k), el('dd', undefined, v));
+  fact('Rows', `${b.rows.toLocaleString()} (${b.floors} floors)`);
+  fact('Columns', String(b.columns));
+  fact('Size', formatBytes(b.bytes) + (b.toastBytes ? `, ${formatBytes(b.toastBytes)} in TOAST` : ''));
+  fact('Indexes', `${b.hasPrimaryKey ? 'primary key' : 'no primary key'}${b.elevators ? ` + ${b.elevators}` : ''}`);
+  if (b.rls) fact('Security', 'row-level security on');
+  if (b.triggers) fact('Triggers', String(b.triggers));
+  card.append(head, facts);
+
+  const out = layout.roads.filter((r) => r.from === b.id);
+  const inc = layout.roads.filter((r) => r.to === b.id);
+  if (out.length || inc.length || b.selfReferences) {
+    const roads = el('ul', 'card-roads');
+    const name = (id: string) => id.split('.').slice(1).join('.');
+    for (const r of out) {
+      const li = el('li', r.indexed ? '' : 'dirt', `${r.fromColumns.join(', ')} → ${name(r.to)}`);
+      roads.append(li);
+    }
+    for (const r of inc) roads.append(el('li', 'incoming', `${name(r.from)}.${r.fromColumns.join(', ')} → here`));
+    if (b.selfReferences) roads.append(el('li', 'incoming', 'refers to itself (roundabout)'));
+    card.append(roads);
+  }
+  for (const p of b.problems) card.append(el('p', `card-problem ${p.severity}`, p.message));
+}

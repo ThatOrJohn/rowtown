@@ -9,7 +9,27 @@ shortcut.
 
 It's meant to be fun to look at first, then useful, then a good way to learn how Postgres actually works.
 
-> Status: just starting. Nothing here runs yet. This README is the plan.
+> Status: M0 (static city) is working for the demo town. The rest of this README is the plan.
+
+## Running it
+
+```sh
+npm install
+npm run dev     # http://localhost:5173
+npm test        # layout tests
+npm run build
+npm run gen:catalog   # reseed the demo town in PGlite (~10 s) and regenerate its catalog JSON
+```
+
+Code map:
+
+- `src/demo/seed.ts`: the demo town's schema and seed, from Plan Yard
+- `src/catalog/`: the catalog format (`types.ts`) and the demo town's catalog, generated from the seed
+  (`demo-town.json`, never edited by hand)
+- `sql/catalog.sql`: the read-only catalog query that produces that format from a real database
+- `src/layout/`: catalog → city layout. Pure, deterministic, no rendering
+- `src/styles/`: the style interface, and `papercraft/`, the first style (three.js)
+- `src/app/`: panel, legend and hover card; they read the layout, never the style's internals
 
 ## The metaphor
 
@@ -43,8 +63,11 @@ Queries (later milestones):
 Look and data are kept separate. The city is laid out once, as plain data (lots, roads, heights). A **style**
 decides how it's drawn and how it moves.
 
-- **Papercraft** (default, the first style): pop-up paper buildings on a fold-out board. Scene changes fold the
-  city flat and raise the next one. Carried over from Plan Yard.
+- **Papercraft** (default, the first style): a pop-up paper city built on the papercraft kit (vendored in
+  `src/styles/papercraft/kit/`, MIT, the same kit Plan Yard used). Buildings are printed card prisms that rise on
+  hinges, nearest first; streets, districts and dirt roads are printed into one paper ground; the kit's paper light,
+  soft coloured shadows and lens give the look. The lens is kept mild, and labels sit over it unblurred: a city you
+  can read comes before a miniature you admire.
 - Candidates for later: hand-drawn doodle, flat-ink screen print, motion-graphics styles.
 
 A style is a module that provides:

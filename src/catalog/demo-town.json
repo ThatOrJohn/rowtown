@@ -1,0 +1,955 @@
+{
+ "version": 1,
+ "database": "demo_town",
+ "generatedAt": "seed",
+ "tables": [
+  {
+   "schema": "public",
+   "name": "categories",
+   "kind": "table",
+   "rows": 56,
+   "bytes": 32768,
+   "toastBytes": 0,
+   "rls": false,
+   "partitions": 0,
+   "triggers": 0,
+   "columns": [
+    {
+     "name": "id",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "parent_id",
+     "type": "integer",
+     "notNull": false
+    },
+    {
+     "name": "name",
+     "type": "text",
+     "notNull": true
+    }
+   ],
+   "indexes": [
+    {
+     "name": "categories_pkey",
+     "columns": [
+      "id"
+     ],
+     "unique": true,
+     "primary": true,
+     "expression": false,
+     "partial": false
+    }
+   ],
+   "seqScans": 4,
+   "idxScans": 0
+  },
+  {
+   "schema": "public",
+   "name": "customers",
+   "kind": "table",
+   "rows": 60000,
+   "bytes": 5996544,
+   "toastBytes": 0,
+   "rls": false,
+   "partitions": 0,
+   "triggers": 0,
+   "columns": [
+    {
+     "name": "id",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "region_id",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "email",
+     "type": "text",
+     "notNull": true
+    },
+    {
+     "name": "tier",
+     "type": "text",
+     "notNull": true
+    },
+    {
+     "name": "signup_at",
+     "type": "date",
+     "notNull": true
+    }
+   ],
+   "indexes": [
+    {
+     "name": "customers_pkey",
+     "columns": [
+      "id"
+     ],
+     "unique": true,
+     "primary": true,
+     "expression": false,
+     "partial": false
+    }
+   ],
+   "seqScans": 5,
+   "idxScans": 0
+  },
+  {
+   "schema": "public",
+   "name": "inventory",
+   "kind": "table",
+   "rows": 35870,
+   "bytes": 2441216,
+   "toastBytes": 0,
+   "rls": false,
+   "partitions": 0,
+   "triggers": 0,
+   "columns": [
+    {
+     "name": "warehouse_id",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "product_id",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "on_hand",
+     "type": "integer",
+     "notNull": true
+    }
+   ],
+   "indexes": [
+    {
+     "name": "inventory_pkey",
+     "columns": [
+      "warehouse_id",
+      "product_id"
+     ],
+     "unique": true,
+     "primary": true,
+     "expression": false,
+     "partial": false
+    }
+   ],
+   "seqScans": 3,
+   "idxScans": 0
+  },
+  {
+   "schema": "public",
+   "name": "order_items",
+   "kind": "table",
+   "rows": 873884,
+   "bytes": 91340800,
+   "toastBytes": 0,
+   "rls": false,
+   "partitions": 0,
+   "triggers": 0,
+   "columns": [
+    {
+     "name": "id",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "order_id",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "product_id",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "sku",
+     "type": "text",
+     "notNull": true
+    },
+    {
+     "name": "qty",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "price",
+     "type": "numeric(10,2)",
+     "notNull": true
+    }
+   ],
+   "indexes": [
+    {
+     "name": "order_items_order_id_idx",
+     "columns": [
+      "order_id"
+     ],
+     "unique": false,
+     "primary": false,
+     "expression": false,
+     "partial": false
+    },
+    {
+     "name": "order_items_pkey",
+     "columns": [
+      "id"
+     ],
+     "unique": true,
+     "primary": true,
+     "expression": false,
+     "partial": false
+    }
+   ],
+   "seqScans": 5,
+   "idxScans": 0
+  },
+  {
+   "schema": "public",
+   "name": "orders",
+   "kind": "table",
+   "rows": 250000,
+   "bytes": 27574272,
+   "toastBytes": 0,
+   "rls": false,
+   "partitions": 0,
+   "triggers": 0,
+   "columns": [
+    {
+     "name": "id",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "customer_id",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "warehouse_id",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "status",
+     "type": "text",
+     "notNull": true
+    },
+    {
+     "name": "channel",
+     "type": "text",
+     "notNull": true
+    },
+    {
+     "name": "created_at",
+     "type": "date",
+     "notNull": true
+    }
+   ],
+   "indexes": [
+    {
+     "name": "orders_created_at_idx",
+     "columns": [
+      "created_at"
+     ],
+     "unique": false,
+     "primary": false,
+     "expression": false,
+     "partial": false
+    },
+    {
+     "name": "orders_customer_id_idx",
+     "columns": [
+      "customer_id"
+     ],
+     "unique": false,
+     "primary": false,
+     "expression": false,
+     "partial": false
+    },
+    {
+     "name": "orders_pkey",
+     "columns": [
+      "id"
+     ],
+     "unique": true,
+     "primary": true,
+     "expression": false,
+     "partial": false
+    },
+    {
+     "name": "orders_status_channel_idx",
+     "columns": [
+      "status",
+      "channel"
+     ],
+     "unique": false,
+     "primary": false,
+     "expression": false,
+     "partial": false
+    }
+   ],
+   "seqScans": 11,
+   "idxScans": 250000
+  },
+  {
+   "schema": "public",
+   "name": "payments",
+   "kind": "table",
+   "rows": 239975,
+   "bytes": 27246592,
+   "toastBytes": 0,
+   "rls": false,
+   "partitions": 0,
+   "triggers": 0,
+   "columns": [
+    {
+     "name": "id",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "order_id",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "method",
+     "type": "text",
+     "notNull": true
+    },
+    {
+     "name": "amount",
+     "type": "numeric(12,2)",
+     "notNull": true
+    },
+    {
+     "name": "status",
+     "type": "text",
+     "notNull": true
+    },
+    {
+     "name": "paid_at",
+     "type": "date",
+     "notNull": true
+    }
+   ],
+   "indexes": [
+    {
+     "name": "payments_order_id_idx",
+     "columns": [
+      "order_id"
+     ],
+     "unique": false,
+     "primary": false,
+     "expression": false,
+     "partial": false
+    },
+    {
+     "name": "payments_pkey",
+     "columns": [
+      "id"
+     ],
+     "unique": true,
+     "primary": true,
+     "expression": false,
+     "partial": false
+    }
+   ],
+   "seqScans": 3,
+   "idxScans": 0
+  },
+  {
+   "schema": "public",
+   "name": "products",
+   "kind": "table",
+   "rows": 12000,
+   "bytes": 1892352,
+   "toastBytes": 0,
+   "rls": false,
+   "partitions": 0,
+   "triggers": 0,
+   "columns": [
+    {
+     "name": "id",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "sku",
+     "type": "text",
+     "notNull": true
+    },
+    {
+     "name": "name",
+     "type": "text",
+     "notNull": true
+    },
+    {
+     "name": "category_id",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "supplier_id",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "list_price",
+     "type": "numeric(10,2)",
+     "notNull": true
+    },
+    {
+     "name": "launched_at",
+     "type": "date",
+     "notNull": true
+    }
+   ],
+   "indexes": [
+    {
+     "name": "products_category_id_idx",
+     "columns": [
+      "category_id"
+     ],
+     "unique": false,
+     "primary": false,
+     "expression": false,
+     "partial": false
+    },
+    {
+     "name": "products_pkey",
+     "columns": [
+      "id"
+     ],
+     "unique": true,
+     "primary": true,
+     "expression": false,
+     "partial": false
+    },
+    {
+     "name": "products_sku_key",
+     "columns": [
+      "sku"
+     ],
+     "unique": true,
+     "primary": false,
+     "expression": false,
+     "partial": false
+    }
+   ],
+   "seqScans": 8,
+   "idxScans": 1
+  },
+  {
+   "schema": "public",
+   "name": "regions",
+   "kind": "table",
+   "rows": 5,
+   "bytes": 32768,
+   "toastBytes": 0,
+   "rls": false,
+   "partitions": 0,
+   "triggers": 0,
+   "columns": [
+    {
+     "name": "id",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "name",
+     "type": "text",
+     "notNull": true
+    },
+    {
+     "name": "timezone",
+     "type": "text",
+     "notNull": true
+    }
+   ],
+   "indexes": [
+    {
+     "name": "regions_pkey",
+     "columns": [
+      "id"
+     ],
+     "unique": true,
+     "primary": true,
+     "expression": false,
+     "partial": false
+    }
+   ],
+   "seqScans": 3,
+   "idxScans": 0
+  },
+  {
+   "schema": "public",
+   "name": "reviews",
+   "kind": "table",
+   "rows": 80000,
+   "bytes": 6864896,
+   "toastBytes": 0,
+   "rls": false,
+   "partitions": 0,
+   "triggers": 0,
+   "columns": [
+    {
+     "name": "id",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "product_id",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "customer_id",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "rating",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "created_at",
+     "type": "date",
+     "notNull": true
+    }
+   ],
+   "indexes": [
+    {
+     "name": "reviews_pkey",
+     "columns": [
+      "id"
+     ],
+     "unique": true,
+     "primary": true,
+     "expression": false,
+     "partial": false
+    },
+    {
+     "name": "reviews_product_id_idx",
+     "columns": [
+      "product_id"
+     ],
+     "unique": false,
+     "primary": false,
+     "expression": false,
+     "partial": false
+    }
+   ],
+   "seqScans": 4,
+   "idxScans": 0
+  },
+  {
+   "schema": "public",
+   "name": "shipments",
+   "kind": "table",
+   "rows": 235044,
+   "bytes": 24829952,
+   "toastBytes": 0,
+   "rls": false,
+   "partitions": 0,
+   "triggers": 0,
+   "columns": [
+    {
+     "name": "id",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "order_id",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "carrier",
+     "type": "text",
+     "notNull": true
+    },
+    {
+     "name": "shipped_at",
+     "type": "date",
+     "notNull": true
+    },
+    {
+     "name": "delivered_at",
+     "type": "date",
+     "notNull": false
+    }
+   ],
+   "indexes": [
+    {
+     "name": "shipments_order_id_idx",
+     "columns": [
+      "order_id"
+     ],
+     "unique": false,
+     "primary": false,
+     "expression": false,
+     "partial": false
+    },
+    {
+     "name": "shipments_pkey",
+     "columns": [
+      "id"
+     ],
+     "unique": true,
+     "primary": true,
+     "expression": false,
+     "partial": false
+    }
+   ],
+   "seqScans": 3,
+   "idxScans": 0
+  },
+  {
+   "schema": "public",
+   "name": "suppliers",
+   "kind": "table",
+   "rows": 400,
+   "bytes": 81920,
+   "toastBytes": 0,
+   "rls": false,
+   "partitions": 0,
+   "triggers": 0,
+   "columns": [
+    {
+     "name": "id",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "name",
+     "type": "text",
+     "notNull": true
+    },
+    {
+     "name": "country",
+     "type": "text",
+     "notNull": true
+    }
+   ],
+   "indexes": [
+    {
+     "name": "suppliers_pkey",
+     "columns": [
+      "id"
+     ],
+     "unique": true,
+     "primary": true,
+     "expression": false,
+     "partial": false
+    }
+   ],
+   "seqScans": 2,
+   "idxScans": 0
+  },
+  {
+   "schema": "public",
+   "name": "warehouses",
+   "kind": "table",
+   "rows": 10,
+   "bytes": 32768,
+   "toastBytes": 0,
+   "rls": false,
+   "partitions": 0,
+   "triggers": 0,
+   "columns": [
+    {
+     "name": "id",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "region_id",
+     "type": "integer",
+     "notNull": true
+    },
+    {
+     "name": "name",
+     "type": "text",
+     "notNull": true
+    }
+   ],
+   "indexes": [
+    {
+     "name": "warehouses_pkey",
+     "columns": [
+      "id"
+     ],
+     "unique": true,
+     "primary": true,
+     "expression": false,
+     "partial": false
+    }
+   ],
+   "seqScans": 4,
+   "idxScans": 0
+  }
+ ],
+ "foreignKeys": [
+  {
+   "name": "categories_parent_id_fkey",
+   "from": {
+    "schema": "public",
+    "table": "categories",
+    "columns": [
+     "parent_id"
+    ]
+   },
+   "to": {
+    "schema": "public",
+    "table": "categories",
+    "columns": [
+     "id"
+    ]
+   }
+  },
+  {
+   "name": "customers_region_id_fkey",
+   "from": {
+    "schema": "public",
+    "table": "customers",
+    "columns": [
+     "region_id"
+    ]
+   },
+   "to": {
+    "schema": "public",
+    "table": "regions",
+    "columns": [
+     "id"
+    ]
+   }
+  },
+  {
+   "name": "inventory_product_id_fkey",
+   "from": {
+    "schema": "public",
+    "table": "inventory",
+    "columns": [
+     "product_id"
+    ]
+   },
+   "to": {
+    "schema": "public",
+    "table": "products",
+    "columns": [
+     "id"
+    ]
+   }
+  },
+  {
+   "name": "inventory_warehouse_id_fkey",
+   "from": {
+    "schema": "public",
+    "table": "inventory",
+    "columns": [
+     "warehouse_id"
+    ]
+   },
+   "to": {
+    "schema": "public",
+    "table": "warehouses",
+    "columns": [
+     "id"
+    ]
+   }
+  },
+  {
+   "name": "order_items_order_id_fkey",
+   "from": {
+    "schema": "public",
+    "table": "order_items",
+    "columns": [
+     "order_id"
+    ]
+   },
+   "to": {
+    "schema": "public",
+    "table": "orders",
+    "columns": [
+     "id"
+    ]
+   }
+  },
+  {
+   "name": "order_items_product_id_fkey",
+   "from": {
+    "schema": "public",
+    "table": "order_items",
+    "columns": [
+     "product_id"
+    ]
+   },
+   "to": {
+    "schema": "public",
+    "table": "products",
+    "columns": [
+     "id"
+    ]
+   }
+  },
+  {
+   "name": "orders_customer_id_fkey",
+   "from": {
+    "schema": "public",
+    "table": "orders",
+    "columns": [
+     "customer_id"
+    ]
+   },
+   "to": {
+    "schema": "public",
+    "table": "customers",
+    "columns": [
+     "id"
+    ]
+   }
+  },
+  {
+   "name": "orders_warehouse_id_fkey",
+   "from": {
+    "schema": "public",
+    "table": "orders",
+    "columns": [
+     "warehouse_id"
+    ]
+   },
+   "to": {
+    "schema": "public",
+    "table": "warehouses",
+    "columns": [
+     "id"
+    ]
+   }
+  },
+  {
+   "name": "payments_order_id_fkey",
+   "from": {
+    "schema": "public",
+    "table": "payments",
+    "columns": [
+     "order_id"
+    ]
+   },
+   "to": {
+    "schema": "public",
+    "table": "orders",
+    "columns": [
+     "id"
+    ]
+   }
+  },
+  {
+   "name": "products_category_id_fkey",
+   "from": {
+    "schema": "public",
+    "table": "products",
+    "columns": [
+     "category_id"
+    ]
+   },
+   "to": {
+    "schema": "public",
+    "table": "categories",
+    "columns": [
+     "id"
+    ]
+   }
+  },
+  {
+   "name": "products_supplier_id_fkey",
+   "from": {
+    "schema": "public",
+    "table": "products",
+    "columns": [
+     "supplier_id"
+    ]
+   },
+   "to": {
+    "schema": "public",
+    "table": "suppliers",
+    "columns": [
+     "id"
+    ]
+   }
+  },
+  {
+   "name": "reviews_customer_id_fkey",
+   "from": {
+    "schema": "public",
+    "table": "reviews",
+    "columns": [
+     "customer_id"
+    ]
+   },
+   "to": {
+    "schema": "public",
+    "table": "customers",
+    "columns": [
+     "id"
+    ]
+   }
+  },
+  {
+   "name": "reviews_product_id_fkey",
+   "from": {
+    "schema": "public",
+    "table": "reviews",
+    "columns": [
+     "product_id"
+    ]
+   },
+   "to": {
+    "schema": "public",
+    "table": "products",
+    "columns": [
+     "id"
+    ]
+   }
+  },
+  {
+   "name": "shipments_order_id_fkey",
+   "from": {
+    "schema": "public",
+    "table": "shipments",
+    "columns": [
+     "order_id"
+    ]
+   },
+   "to": {
+    "schema": "public",
+    "table": "orders",
+    "columns": [
+     "id"
+    ]
+   }
+  },
+  {
+   "name": "warehouses_region_id_fkey",
+   "from": {
+    "schema": "public",
+    "table": "warehouses",
+    "columns": [
+     "region_id"
+    ]
+   },
+   "to": {
+    "schema": "public",
+    "table": "regions",
+    "columns": [
+     "id"
+    ]
+   }
+  }
+ ]
+}
