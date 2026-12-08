@@ -2,7 +2,8 @@
 
 import { formatBytes, formatCount } from '../layout/scale';
 import type { Building, CityLayout } from '../layout/types';
-import type { CityView } from '../styles/style';
+import { MEANINGS } from '../styles/style';
+import type { CityView, Style } from '../styles/style';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -13,7 +14,24 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
   return e;
 }
 
-export function mountPanel(layout: CityLayout, view: CityView, host: HTMLElement) {
+export interface PanelOptions {
+  styles: Style[];
+  /** Called when the reader picks another style. */
+  onStyle: (id: string) => void;
+}
+
+export interface Panel {
+  /** Point the panel at the view now drawing the city (after a style switch, the new one). */
+  attach(view: CityView, style: Style): void;
+}
+
+/**
+ * The side panel, legend, style picker and hover card. The data parts are built once; the legend and the view the
+ * panel talks to change with the style.
+ */
+export function mountPanel(layout: CityLayout, host: HTMLElement, options: PanelOptions): Panel {
+  // Every handler goes through `view`, so a style switch only has to swap it.
+  let view: CityView | null = null;
   const byId = new Map(layout.buildings.map((b) => [b.id, b]));
   const { totals } = layout;
 
@@ -38,8 +56,8 @@ export function mountPanel(layout: CityLayout, view: CityView, host: HTMLElement
     for (const { b, p } of problems) {
       const li = el('li');
       const button = el('button', 'problem', p.message);
-      const on = () => view.highlight(b.id);
-      const off = () => view.highlight(null);
+      const on = () => view?.highlight(b.id);
+      const off = () => view?.highlight(null);
       button.addEventListener('pointerenter', on);
       button.addEventListener('pointerleave', off);
       button.addEventListener('focus', on);
@@ -50,15 +68,7 @@ export function mountPanel(layout: CityLayout, view: CityView, host: HTMLElement
   }
 
   renderRuler(layout);
-
-  const districts = $('districts');
-  for (const s of view.districtSwatches()) {
-    const li = el('li');
-    const key = el('span', 'key');
-    key.style.background = s.color;
-    li.append(key, document.createTextNode(`${s.label} schema`));
-    districts.append(li);
-  }
+  const picker = renderPicker(options);
 
   // Hover card.
   const card = $('card');
@@ -66,7 +76,7 @@ export function mountPanel(layout: CityLayout, view: CityView, host: HTMLElement
   const show = (id: string | null, x: number, y: number) => {
     if (id !== current) {
       current = id;
-      view.highlight(id);
+      view?.highlight(id);
       if (id) fillCard(card, byId.get(id)!, layout);
       card.hidden = id === null;
       host.style.cursor = id ? 'pointer' : '';
@@ -85,9 +95,67 @@ export function mountPanel(layout: CityLayout, view: CityView, host: HTMLElement
   addEventListener('pointerup', () => (dragging = false));
   host.addEventListener('pointermove', (e) => {
     if (dragging) return show(null, 0, 0);
-    show(view.pick(e.clientX, e.clientY), e.clientX, e.clientY);
+    show(view?.pick(e.clientX, e.clientY) ?? null, e.clientX, e.clientY);
   });
   host.addEventListener('pointerleave', () => show(null, 0, 0));
+  // Zooming moves the city under a still pointer: look again once the view has moved.
+  host.addEventListener('wheel', (e) => {
+    requestAnimationFrame(() => show(view?.pick(e.clientX, e.clientY) ?? null, e.clientX, e.clientY));
+  });
+
+  return {
+    attach(next, style) {
+      view = next;
+      current = null;
+      card.hidden = true;
+      picker(style.id);
+      renderLegend(style, next);
+    },
+  };
+}
+
+/** The style picker: one radio button per style, in a segmented row. Returns a function to mark the current one. */
+function renderPicker({ styles, onStyle }: PanelOptions): (id: string) => void {
+  const root = $('style-picker');
+  root.hidden = styles.length < 2;
+  const inputs = styles.map((s) => {
+    const label = el('label', 'style-option');
+    const input = el('input');
+    input.type = 'radio';
+    input.name = 'style';
+    input.value = s.id;
+    input.addEventListener('change', () => input.checked && onStyle(s.id));
+    label.append(input, el('span', undefined, s.name));
+    root.append(label);
+    return input;
+  });
+  return (id) => {
+    for (const input of inputs) input.checked = input.value === id;
+  };
+}
+
+/** The keys: what each meaning looks like in this style, then the districts' colours. */
+function renderLegend(style: Style, view: CityView) {
+  const keys = $('keys');
+  keys.replaceChildren();
+  for (const m of MEANINGS) {
+    const { label, color } = style.legend[m];
+    const li = el('li');
+    const key = el('span', `key key-${m}`);
+    key.style.background = color;
+    li.append(key, document.createTextNode(label));
+    keys.append(li);
+  }
+  const districts = $('districts');
+  districts.replaceChildren();
+  for (const s of view.districtSwatches()) {
+    const li = el('li');
+    const key = el('span', 'key');
+    key.style.background = s.color;
+    li.append(key, document.createTextNode(`${s.label} schema`));
+    districts.append(li);
+  }
+  $('hint').textContent = style.hint;
 }
 
 function renderRuler(layout: CityLayout) {

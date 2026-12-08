@@ -122,6 +122,50 @@ body {
   color: rgb(58 46 40 / 0.55);
 }
 
+/* Plan style: flat, upright signs; the hovered building's neighbours stay, the rest fade. */
+.label-layer.plan .building-label {
+  --tilt: 0deg;
+  border-width: 1px;
+  border-radius: 2px;
+  box-shadow: 0 1px 2px rgb(43 47 54 / 0.2);
+}
+
+.label-layer.plan .building-label::after {
+  display: none;
+}
+
+.plan-canvas {
+  cursor: grab;
+}
+
+.plan-canvas:active {
+  cursor: grabbing;
+}
+
+.plan-canvas .building {
+  transition: opacity 0.15s ease;
+}
+
+.plan-canvas.highlighting .building.dim {
+  opacity: 0.35;
+}
+
+.plan-canvas .building.focus rect:first-of-type {
+  stroke: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plan-canvas .building {
+    transition: none;
+  }
+}
+
+/* Page colours follow the style. */
+body[data-style='plan'] {
+  --paper: #fbfbf9;
+  --table: #efede7;
+}
+
 /* Panel ----------------------------------------------------------------------------------------------- */
 
 .panel {
@@ -156,6 +200,70 @@ h1 {
 h2 {
   margin: 0 0 6px;
   font-size: 13px;
+}
+
+.style-picker {
+  display: flex;
+  margin: 10px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.style-picker[hidden] {
+  display: none;
+}
+
+.style-picker legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.style-option {
+  flex: 1;
+  position: relative;
+}
+
+.style-option input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.style-option span {
+  display: block;
+  padding: 4px 8px;
+  border: 1.5px solid var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  background: transparent;
+}
+
+.style-option + .style-option span {
+  border-left-width: 0;
+}
+
+.style-option:first-of-type span {
+  border-radius: 4px 0 0 4px;
+}
+
+.style-option:last-of-type span {
+  border-radius: 0 4px 4px 0;
+}
+
+.style-option input:checked + span {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.style-option input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .stats {
@@ -291,31 +399,11 @@ h2 {
   border-radius: 2px;
 }
 
-.key-building {
-  background: linear-gradient(#fbf4e2 0 0) 4px 2px / 4px 3px no-repeat, linear-gradient(#fbf4e2 0 0) 9px 2px / 4px 3px no-repeat,
-    linear-gradient(#fbf4e2 0 0) 4px 6px / 4px 3px no-repeat, linear-gradient(#fbf4e2 0 0) 9px 6px / 4px 3px no-repeat, #e2684c;
-}
-.key-road {
-  background: var(--road);
+/* Swatches come from the style (Style.legend); only their shapes are set here. */
+.key-road,
+.key-dirtRoad {
   height: 7px;
   margin-top: 4px;
-}
-.key-dirt {
-  background: repeating-linear-gradient(90deg, #8e6440 0 3px, var(--dirt) 3px 6px);
-  height: 7px;
-  margin-top: 4px;
-}
-.key-glass {
-  background: linear-gradient(90deg, #3d5a7a 0 2px, #a9c6e8 2px 40%, #e6b02e 40% 60%, #a9c6e8 60% calc(100% - 2px), #3d5a7a 0);
-}
-.key-fence {
-  background: repeating-linear-gradient(90deg, #fffaf0 0 2px, transparent 2px 4px);
-}
-.key-wire {
-  background: repeating-linear-gradient(120deg, #c8443a 0 3px, #f2e6cc 3px 6px);
-}
-.key-hatch {
-  background: #6b5443;
 }
 
 .districts {

@@ -9,7 +9,7 @@ shortcut.
 
 It's meant to be fun to look at first, then useful, then a good way to learn how Postgres actually works.
 
-> Status: M0 (static city) is working for the demo town. The rest of this README is the plan.
+> Status: M0 (static city) and M1 (style option: papercraft and plan) are working for the demo town. The rest of this README is the plan.
 
 ## Running it
 
@@ -71,14 +71,23 @@ decides how it's drawn and how it moves.
   hinges, nearest first; streets, districts and dirt roads are printed into one paper ground; the kit's paper light,
   soft coloured shadows and lens give the look. The lens is kept mild, and labels sit over it unblurred: a city you
   can read comes before a miniature you admire.
+- **Plan**: an architect's site plan, drawn from above in SVG. Footprints are darker the taller, and each casts a
+  shadow as long as the building is tall; streets are white bands, dirt roads dashed brown tracks with a cone. Flat,
+  still and fast (300 tables in about 25 ms): the style to read a big schema in. No three.js, which shows the style
+  interface doesn't assume a renderer.
 - Candidates for later: hand-drawn doodle, flat-ink screen print, motion-graphics styles.
 
-A style is a module that provides:
+Pick a style in the panel, or with `?style=plan`; the last one picked is remembered. A style
+(`src/styles/style.ts`) provides:
 
-- sprites or meshes for each building type, road and prop
-- a palette and type treatment
-- transitions (how a city appears, changes and goes away)
-- small effects for state: a building that's working, a road under load, a problem worth flagging
+- `mount(host, layout)`, which draws the city and returns a view the panel talks to: `pick` (what's under the
+  pointer), `highlight` (a building and its roads), the district colours, and `dispose`
+- a legend: its own words and swatch for each fact a city shows (table, road, dirt road, index, row-level security,
+  trigger, TOAST). The type makes every style cover every fact, so switching styles never hides one
+- a one-line hint on how to move around
+
+Shared pieces live in `src/styles/shared/` (the building and district labels, the panel inset). Page colours follow
+the style through `body[data-style]` in `app.css`.
 
 Switching styles should never change the layout. Anything that depends on the data lives in the layout, never in
 a style.
@@ -97,7 +106,7 @@ a style.
 - **M0 Static city.** Catalog JSON → layout → papercraft render of the demo town. No interaction yet.
   The question this answers: is it fun to look at?
 - **M1 Style option.** Pull the papercraft look behind the style interface and add a second style to prove the
-  separation holds. Style picker in the UI.
+  separation holds. Style picker in the UI. *Done: papercraft and plan.*
 - **M2 Your database.** The catalog query, a JSON importer, and layouts that stay readable from 5 tables up to 500.
 - **M3 Trips.** Run a query in PGlite, take its `EXPLAIN ANALYZE` plan, and act it out as traffic.
   Reuse Plan Yard's plan parser and choreographer.

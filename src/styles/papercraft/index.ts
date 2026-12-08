@@ -27,6 +27,8 @@ import * as P2 from './kit/paperkit-2d.js';
 import { onPrint } from './kit/paperkit-2d.js';
 import { BlockPrints, cityBlock, printLength } from './block';
 import { Freezer } from './freeze';
+import { LabelLayer, insetLeft } from '../shared/labels';
+import type { Project } from '../shared/labels';
 import type { Paint, Print, Pt } from './kit/paperkit-2d.js';
 import {
   PAPER_LIGHT,
@@ -42,7 +44,6 @@ import {
 } from './kit/paperkit-3d.js';
 import type { Hinge, PaperTextures } from './kit/paperkit-3d.js';
 import type { Building, CityLayout, Point } from '../../layout/types';
-import { formatCount } from '../../layout/scale';
 import type { CityView, Style, StyleOptions } from '../style';
 
 const C = {
@@ -78,20 +79,30 @@ const RISE_START = 0.35;
 export const papercraft: Style = {
   id: 'papercraft',
   name: 'Papercraft',
+  hint: 'Drag to turn, scroll to zoom, right-drag to pan. Point at a building for details.',
+  legend: {
+    table: {
+      label: 'Table: taller means more rows, wider means more columns',
+      color:
+        'linear-gradient(#fbf4e2 0 0) 4px 2px / 4px 3px no-repeat, linear-gradient(#fbf4e2 0 0) 9px 2px / 4px 3px no-repeat, linear-gradient(#fbf4e2 0 0) 4px 6px / 4px 3px no-repeat, linear-gradient(#fbf4e2 0 0) 9px 6px / 4px 3px no-repeat, #e2684c',
+    },
+    road: { label: 'Foreign key, with an index', color: C.asphalt },
+    dirtRoad: {
+      label: 'Foreign key with no index: a dirt road and a cone',
+      color: `repeating-linear-gradient(90deg, ${C.rut} 0 3px, ${C.dirt} 3px 6px)`,
+    },
+    index: {
+      label: 'Elevator shaft on the front: one per secondary index',
+      color: 'linear-gradient(90deg, #3d5a7a 0 2px, #a9c6e8 2px 40%, #e6b02e 40% 60%, #a9c6e8 60% calc(100% - 2px), #3d5a7a 0)',
+    },
+    rls: { label: 'Fence: row-level security', color: 'repeating-linear-gradient(90deg, #fffaf0 0 2px, #cfc8ba 2px 4px)' },
+    trigger: { label: 'Red stripe at the door: trigger', color: `repeating-linear-gradient(120deg, ${C.red} 0 3px, ${C.cream} 3px 6px)` },
+    toast: { label: 'Basement hatch: TOAST storage', color: C.hatch },
+  },
   mount(host, layout, options) {
     return new PapercraftView(host, layout, options);
   },
 };
-
-interface Label {
-  el: HTMLElement;
-  anchor: THREE.Vector3;
-  priority: number;
-  w: number;
-  h: number;
-  ready: () => boolean;
-  district: boolean;
-}
 
 /** The floor count a wall is printed with: exact up to 8 floors, then to the nearest even count (stretched <= 7%). */
 const printFloors = (f: number) => (f <= 8 ? f : 2 * Math.round(f / 2));
@@ -123,8 +134,7 @@ class PapercraftView implements CityView {
   private started = performance.now();
   private buildingHinge = new Map<string, Hinge>();
   private pickers: THREE.Mesh[] = [];
-  private labels: Label[] = [];
-  private labelLayer: HTMLElement;
+  private labelLayer: LabelLayer;
   private raycaster = new THREE.Raycaster();
   private tissues = new Map<string, THREE.Mesh>();
   private routes = new THREE.Group();
@@ -165,10 +175,7 @@ class PapercraftView implements CityView {
     this.renderer.setSize(Math.max(1, host.clientWidth), Math.max(1, host.clientHeight), false);
     host.append(this.renderer.domElement);
 
-    this.labelLayer = document.createElement('div');
-    this.labelLayer.className = 'label-layer papercraft';
-    this.labelLayer.setAttribute('aria-hidden', 'true');
-    host.append(this.labelLayer);
+    this.labelLayer = new LabelLayer(host, 'papercraft');
 
     this.paper = paperTextures(this.renderer, { color: C.stock, unitsPerTile: 6 });
     this.routeOk = paperMaterial({ color: C.highlight, map: this.paper.map });
@@ -471,11 +478,7 @@ class PapercraftView implements CityView {
     // District names, as overlay labels at each district's north-west corner (legibility first).
     for (const d of this.layout.districts) {
       const first = [...d.cells].sort((a, b) => a.j - b.j || a.i - b.i)[0];
-      const el = document.createElement('div');
-      el.className = 'district-label';
-      el.textContent = d.schema;
-      const at = new THREE.Vector3((first.i - 0.5) * pitch + 0.5, 0, (first.j - 0.5) * pitch + 0.5);
-      this.addLabel(el, at, -1, () => true, true);
+      this.labelLayer.district(d.schema, { x: (first.i - 0.5) * pitch + 0.5, y: 0, z: (first.j - 0.5) * pitch + 0.5 });
     }
   }
 
@@ -502,19 +505,11 @@ class PapercraftView implements CityView {
       // Nearest first, a ripple back through town; a building that is built late rises as soon as it is built.
       this.planned.set(b.id, RISE_START + (nearest - this.nearness(b.center)) * RISE_PER_UNIT);
 
-      const el = document.createElement('div');
-      el.className = 'building-label';
-      el.style.setProperty('--tilt', `${(b.seed - 0.5) * 4}deg`);
-      const name = document.createElement('span');
-      name.className = 'name';
-      name.textContent = b.name;
-      const rows = document.createElement('span');
-      rows.className = 'rows';
-      rows.textContent = `${formatCount(b.rows)} rows`;
-      el.append(name, rows);
-      if (b.problems.some((p) => p.severity === 'major')) el.classList.add('has-problem');
-      const at = new THREE.Vector3(b.center.x, b.height + 0.9, b.center.z);
-      this.addLabel(el, at, 1 + b.centrality + b.rows / 1e9, () => (this.buildingHinge.get(b.id)?.p ?? 0) > 0.92);
+      this.labelLayer.building(
+        b,
+        { x: b.center.x, y: b.height + 0.9, z: b.center.z },
+        () => (this.buildingHinge.get(b.id)?.p ?? 0) > 0.92,
+      );
 
       // Picking proxy: an invisible box the size of the building.
       const proxy = new THREE.Mesh(new THREE.BoxGeometry(b.width, b.height, b.depth), new THREE.MeshBasicMaterial({ visible: false }));
@@ -907,36 +902,15 @@ class PapercraftView implements CityView {
   // -------------------------------------------------------------------------------------------------------
   // Labels
 
-  private addLabel(el: HTMLElement, anchor: THREE.Vector3, priority: number, ready: () => boolean, district = false) {
-    this.labelLayer.append(el);
-    this.labels.push({ el, anchor, priority, w: 0, h: 0, ready, district });
-  }
-
-  private placeLabels() {
-    const w = this.host.clientWidth;
-    const h = this.host.clientHeight;
-    const v = new THREE.Vector3();
-    const placed: { x0: number; y0: number; x1: number; y1: number }[] = [];
-    const ordered = [...this.labels].sort((a, b) => b.priority - a.priority);
-    for (const label of ordered) {
-      if (label.w === 0) {
-        label.w = label.el.offsetWidth;
-        label.h = label.el.offsetHeight;
-      }
-      v.copy(label.anchor).project(this.camera);
-      const behind = v.z > 1;
-      const x = (v.x * 0.5 + 0.5) * w;
-      const y = (-v.y * 0.5 + 0.5) * h;
-      const box = label.district
-        ? { x0: x, y0: y - label.h / 2, x1: x + label.w, y1: y + label.h / 2 }
-        : { x0: x - label.w / 2, y0: y - label.h, x1: x + label.w / 2, y1: y };
-      const clash = !label.district && placed.some((p) => box.x0 < p.x1 && box.x1 > p.x0 && box.y0 < p.y1 && box.y1 > p.y0);
-      const visible = !behind && label.ready() && !clash;
-      label.el.classList.toggle('visible', visible);
-      label.el.style.translate = `${Math.round(x)}px ${Math.round(y)}px`;
-      if (visible && !label.district) placed.push(box);
-    }
-  }
+  private project: Project = (a) => {
+    this.projected.set(a.x, a.y, a.z).project(this.camera);
+    if (this.projected.z > 1) return null;
+    return {
+      x: (this.projected.x * 0.5 + 0.5) * this.host.clientWidth,
+      y: (-this.projected.y * 0.5 + 0.5) * this.host.clientHeight,
+    };
+  };
+  private projected = new THREE.Vector3();
 
   // -------------------------------------------------------------------------------------------------------
   // Camera
@@ -945,7 +919,7 @@ class PapercraftView implements CityView {
   private fitCamera() {
     const w = Math.max(1, this.host.clientWidth);
     const h = Math.max(1, this.host.clientHeight);
-    const inset = Math.min(w * 0.5, parseFloat(getComputedStyle(this.host).getPropertyValue('--city-inset-left')) || 0);
+    const inset = insetLeft(this.host);
     const free = w - inset;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -1022,7 +996,7 @@ class PapercraftView implements CityView {
     const t = performance.now();
     this.post.render(this.time);
     if (this.stats.firstFrame === 0) this.stats.firstFrame = Math.round(performance.now() - t);
-    this.placeLabels();
+    this.labelLayer.place(this.project);
   };
 
   // -------------------------------------------------------------------------------------------------------
@@ -1100,7 +1074,9 @@ class PapercraftView implements CityView {
     this.freezer.dispose();
     this.post.dispose();
     this.renderer.dispose();
+    this.renderer.forceContextLoss(); // browsers cap live WebGL contexts: switching styles back and forth must not leak them
     this.renderer.domElement.remove();
-    this.labelLayer.remove();
+    this.labelLayer.dispose();
+    onPrint(null);
   }
 }
