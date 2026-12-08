@@ -1033,6 +1033,7 @@ class PapercraftView implements CityView {
     } else {
       this.focusGoal.copy(this.cityFocus);
     }
+    this.labelLayer.focus(buildingId ? related : null);
     for (const [id, tissue] of this.tissues) {
       tissue.visible = related.has(id);
       tissue.scale.setScalar(id === buildingId ? 1 : 0.82);

@@ -354,6 +354,8 @@ class PlanView implements CityView {
       g.classList.toggle('focus', id === buildingId);
     }
     this.root.classList.toggle('highlighting', buildingId !== null);
+    this.labels.focus(buildingId ? related : null);
+    this.labels.place(this.project);
   }
 
   /** A road traced in highlighter along its streets. */

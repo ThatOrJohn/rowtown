@@ -1,5 +1,9 @@
 // HTML labels over a drawn city, for any style: building signs and district names, placed each frame from the
 // style's own projection, highest priority first, a sign that would overlap one already placed hidden.
+//
+// A big city would be a carpet of signs, so a sign shows only when it is worth its room: the TOP most important
+// always, any other once its building is MIN_PX wide on screen (zoom in to read more), and the hovered building's
+// and its neighbours' whatever their size.
 
 import { formatCount } from '../../layout/scale';
 import type { Building } from '../../layout/types';
@@ -13,8 +17,17 @@ export interface Anchor {
 /** Where an anchor falls in the host, in CSS pixels; null when it is behind the camera. */
 export type Project = (a: Anchor) => { x: number; y: number } | null;
 
+/** Signs that show at any zoom, by priority. */
+const TOP = 12;
+/** On-screen width a building needs before its sign shows (CSS px). */
+const MIN_PX = 26;
+
 interface Label {
   el: HTMLElement;
+  /** Building id and footprint width (world units); none for districts. */
+  id?: string;
+  size?: number;
+  rank?: number;
   anchor: Anchor;
   priority: number;
   w: number;
@@ -27,6 +40,7 @@ export class LabelLayer {
   readonly el: HTMLElement;
   private labels: Label[] = [];
   private sorted = true;
+  private focused: Set<string> | null = null;
 
   /** `flavour` is a class on the layer, for a style's own label look (.label-layer.<flavour> in CSS). */
   constructor(host: HTMLElement, flavour: string) {
@@ -50,6 +64,14 @@ export class LabelLayer {
     el.append(name, rows);
     if (b.problems.some((p) => p.severity === 'major')) el.classList.add('has-problem');
     this.add(el, anchor, 1 + b.centrality + b.rows / 1e9, ready, false);
+    const label = this.labels[this.labels.length - 1];
+    label.id = b.id;
+    label.size = Math.max(b.width, b.depth);
+  }
+
+  /** Buildings whose signs show whatever their size, placed first (the hovered one and its neighbours); null clears. */
+  focus(ids: Set<string> | null) {
+    this.focused = ids && ids.size > 0 ? ids : null;
   }
 
   /** A district's name, left-aligned at its anchor; never hidden by signs. */
@@ -70,10 +92,16 @@ export class LabelLayer {
   place(project: Project) {
     if (!this.sorted) {
       this.labels.sort((a, b) => b.priority - a.priority);
+      let rank = 0;
+      for (const l of this.labels) if (!l.district) l.rank = rank++;
       this.sorted = true;
     }
+    const focused = this.focused;
+    const order = focused
+      ? [...this.labels.filter((l) => l.id && focused.has(l.id)), ...this.labels.filter((l) => !(l.id && focused.has(l.id)))]
+      : this.labels;
     const placed: { x0: number; y0: number; x1: number; y1: number }[] = [];
-    for (const label of this.labels) {
+    for (const label of order) {
       if (label.w === 0) {
         label.w = label.el.offsetWidth;
         label.h = label.el.offsetHeight;
@@ -87,11 +115,19 @@ export class LabelLayer {
         ? { x0: p.x, y0: p.y - label.h / 2, x1: p.x + label.w, y1: p.y + label.h / 2 }
         : { x0: p.x - label.w / 2, y0: p.y - label.h, x1: p.x + label.w / 2, y1: p.y };
       const clash = !label.district && placed.some((q) => box.x0 < q.x1 && box.x1 > q.x0 && box.y0 < q.y1 && box.y1 > q.y0);
-      const visible = label.ready() && !clash;
+      const visible = label.ready() && !clash && this.worthShowing(label, p, project);
       label.el.classList.toggle('visible', visible);
       label.el.style.translate = `${Math.round(p.x)}px ${Math.round(p.y)}px`;
       if (visible && !label.district) placed.push(box);
     }
+  }
+
+  /** Districts always; a building's sign if it's focused, among the most important, or its building is big enough. */
+  private worthShowing(label: Label, at: { x: number; y: number }, project: Project): boolean {
+    if (label.district || label.size === undefined) return true;
+    if (this.focused?.has(label.id!) || label.rank! < TOP) return true;
+    const edge = project({ x: label.anchor.x + label.size, y: label.anchor.y, z: label.anchor.z });
+    return edge !== null && Math.hypot(edge.x - at.x, edge.y - at.y) >= MIN_PX;
   }
 
   dispose() {

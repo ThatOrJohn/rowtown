@@ -1,50 +1,107 @@
 import './app.css';
 import { demoTown } from './catalog/demo-town';
+import { parseCatalog } from './catalog/parse';
 import { syntheticCatalog } from './catalog/synthetic';
+import type { Catalog } from './catalog/types';
 import { layoutCity } from './layout/layout';
+import type { CityLayout } from './layout/types';
+import { mountImporter } from './app/importer';
 import { mountPanel } from './app/panel';
 import { STYLES, styleById } from './styles';
 import type { CityView, Style } from './styles/style';
 
 // ?tables=300 swaps the demo town for a synthetic catalog of that size (layout and render testing).
-// ?style=plan picks a style; the last one picked is remembered.
+// ?style=plan picks a style; the last one picked is remembered. An opened database is remembered too, in this
+// browser only, until "Back to the demo town".
 const params = new URLSearchParams(location.search);
 const synthetic = Number(params.get('tables'));
-const catalog = synthetic > 0 ? syntheticCatalog(Math.min(1000, synthetic)) : demoTown;
 const STYLE_KEY = 'rowtown.style';
+const CATALOG_KEY = 'rowtown.catalog';
 
-const t0 = performance.now();
-const layout = layoutCity(catalog);
-const layoutMs = performance.now() - t0;
 const host = document.getElementById('city')!;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const useDemo = document.getElementById('use-demo')!;
 
+let layout: CityLayout;
 let view: CityView | null = null;
-let style: Style | null = null;
-const timings = { layoutMs, mountMs: 0 };
+let style: Style = styleById(params.get('style') ?? localStorage.getItem(STYLE_KEY));
+const timings = { layoutMs: 0, mountMs: 0 };
 
-const panel = mountPanel(layout, host, { styles: STYLES, onStyle: (id) => show(styleById(id)) });
+const panel = mountPanel(host, { styles: STYLES, onStyle: (id) => setStyle(styleById(id)) });
 
-function show(next: Style) {
-  if (next === style) return;
+/** Draw the current layout in the current style. */
+function mount() {
   view?.dispose();
-  style = next;
-  document.body.dataset.style = next.id;
-  const t1 = performance.now();
-  view = next.mount(host, layout, { reducedMotion });
-  timings.mountMs = performance.now() - t1;
-  panel.attach(view, next);
+  document.body.dataset.style = style.id;
+  const t = performance.now();
+  view = style.mount(host, layout, { reducedMotion });
+  timings.mountMs = performance.now() - t;
+  panel.attach(view, style);
+  if (import.meta.env.DEV) {
+    Object.assign(window, { rowtown: { layout, view, style: style.id, timings } });
+    console.info(
+      `[rowtown] ${style.id}, ${layout.buildings.length} tables: layout ${timings.layoutMs.toFixed(0)} ms, mount ${timings.mountMs.toFixed(0)} ms`,
+    );
+  }
+}
 
+function setStyle(next: Style) {
+  if (next === style && view) return;
+  style = next;
   localStorage.setItem(STYLE_KEY, next.id);
   const url = new URL(location.href);
   if (next === STYLES[0]) url.searchParams.delete('style');
   else url.searchParams.set('style', next.id);
   history.replaceState(null, '', url);
-
-  if (import.meta.env.DEV) {
-    Object.assign(window, { rowtown: { layout, view, style: next.id, timings } });
-    console.info(`[rowtown] ${next.id}, ${layout.buildings.length} tables: layout ${layoutMs.toFixed(0)} ms, mount ${timings.mountMs.toFixed(0)} ms`);
-  }
+  mount();
 }
 
-show(styleById(params.get('style') ?? localStorage.getItem(STYLE_KEY)));
+/** Lay out a catalog and draw it. Returns an error message if it can't be drawn. */
+function openCatalog(catalog: Catalog, notes: string[] = []): string | null {
+  const t = performance.now();
+  let next: CityLayout;
+  try {
+    next = layoutCity(catalog);
+  } catch (e) {
+    console.error(e);
+    return `This catalog couldn't be laid out (${e instanceof Error ? e.message : String(e)}).`;
+  }
+  timings.layoutMs = performance.now() - t;
+  layout = next;
+  panel.setCity(layout, notes);
+  mount();
+  return null;
+}
+
+/** An opened database: draw it, and remember it in this browser. */
+function openImported(catalog: Catalog, notes: string[]): string | null {
+  const failed = openCatalog(catalog, notes);
+  if (failed) return failed;
+  try {
+    localStorage.setItem(CATALOG_KEY, JSON.stringify(catalog));
+  } catch {
+    // Too big for local storage: it's drawn, just not remembered.
+  }
+  useDemo.hidden = false;
+  return null;
+}
+
+useDemo.addEventListener('click', () => {
+  localStorage.removeItem(CATALOG_KEY);
+  useDemo.hidden = true;
+  openCatalog(demoTown);
+});
+
+mountImporter({ open: openImported });
+
+// First city: a synthetic one if asked for, else the remembered database, else the demo town.
+const remembered = synthetic > 0 ? null : localStorage.getItem(CATALOG_KEY);
+const parsed = remembered ? parseCatalog(remembered) : null;
+if (synthetic > 0) {
+  openCatalog(syntheticCatalog(Math.min(1000, synthetic)));
+} else if (parsed?.ok && openCatalog(parsed.catalog, parsed.notes) === null) {
+  useDemo.hidden = false;
+} else {
+  if (remembered) localStorage.removeItem(CATALOG_KEY); // unreadable: forget it
+  openCatalog(demoTown);
+}

@@ -21,53 +21,21 @@ export interface PanelOptions {
 }
 
 export interface Panel {
+  /** Show a city: its title, numbers, problems and height scale. Call before attaching a view of it. */
+  setCity(layout: CityLayout, notes?: string[]): void;
   /** Point the panel at the view now drawing the city (after a style switch, the new one). */
   attach(view: CityView, style: Style): void;
 }
 
 /**
- * The side panel, legend, style picker and hover card. The data parts are built once; the legend and the view the
- * panel talks to change with the style.
+ * The side panel, legend, style picker and hover card. Listeners are set up once; the city's parts are redrawn by
+ * setCity, and the legend and the view the panel talks to change with the style.
  */
-export function mountPanel(layout: CityLayout, host: HTMLElement, options: PanelOptions): Panel {
-  // Every handler goes through `view`, so a style switch only has to swap it.
+export function mountPanel(host: HTMLElement, options: PanelOptions): Panel {
+  // Every handler goes through `view` and `layout`, so a new city or style only has to swap them.
   let view: CityView | null = null;
-  const byId = new Map(layout.buildings.map((b) => [b.id, b]));
-  const { totals } = layout;
-
-  $('town-title').textContent = layout.database;
-  $('town-stats').textContent =
-    `${totals.tables} tables · ${formatCount(totals.rows)} rows · ${totals.roads} roads` +
-    (totals.dirtRoads ? ` · ${totals.dirtRoads} dirt` : '');
-
-  // Problems, each one a button that points the city at it.
-  const all = layout.buildings
-    .flatMap((b) => b.problems.map((p) => ({ b, p })))
-    .sort((x, y) => y.p.cost - x.p.cost);
-  const problems = all.filter((x) => x.p.severity === 'major');
-  const minor = all.filter((x) => x.p.severity === 'minor');
-  if (minor.length > 0) {
-    const names = minor.map((x) => `${x.b.name} (${formatCount(x.b.rows)} rows)`).join(', ');
-    $('problems-minor').textContent = `Also unindexed, but too small to matter: ${names}.`;
-  }
-  if (all.length > 0) {
-    $('problems-section').hidden = false;
-    const list = $('problems');
-    for (const { b, p } of problems) {
-      const li = el('li');
-      const button = el('button', 'problem', p.message);
-      const on = () => view?.highlight(b.id);
-      const off = () => view?.highlight(null);
-      button.addEventListener('pointerenter', on);
-      button.addEventListener('pointerleave', off);
-      button.addEventListener('focus', on);
-      button.addEventListener('blur', off);
-      li.append(button);
-      list.append(li);
-    }
-  }
-
-  renderRuler(layout);
+  let layout: CityLayout | null = null;
+  let byId = new Map<string, Building>();
   const picker = renderPicker(options);
 
   // Hover card.
@@ -77,7 +45,8 @@ export function mountPanel(layout: CityLayout, host: HTMLElement, options: Panel
     if (id !== current) {
       current = id;
       view?.highlight(id);
-      if (id) fillCard(card, byId.get(id)!, layout);
+      const b = id ? byId.get(id) : undefined;
+      if (b && layout) fillCard(card, b, layout);
       card.hidden = id === null;
       host.style.cursor = id ? 'pointer' : '';
     }
@@ -104,6 +73,13 @@ export function mountPanel(layout: CityLayout, host: HTMLElement, options: Panel
   });
 
   return {
+    setCity(next, notes = []) {
+      layout = next;
+      byId = new Map(next.buildings.map((b) => [b.id, b]));
+      current = null;
+      card.hidden = true;
+      renderCity(next, notes, (id) => view?.highlight(id));
+    },
     attach(next, style) {
       view = next;
       current = null;
@@ -112,6 +88,45 @@ export function mountPanel(layout: CityLayout, host: HTMLElement, options: Panel
       renderLegend(style, next);
     },
   };
+}
+
+/** The city's own parts of the panel: title, numbers, problems, height scale. */
+function renderCity(layout: CityLayout, notes: string[], highlight: (id: string | null) => void) {
+  const { totals } = layout;
+  $('town-title').textContent = layout.database;
+  $('town-stats').textContent =
+    `${totals.tables} tables · ${formatCount(totals.rows)} rows · ${totals.roads} roads` +
+    (totals.dirtRoads ? ` · ${totals.dirtRoads} dirt` : '');
+  const noteEl = $('town-notes');
+  noteEl.textContent = notes.join(' ');
+  noteEl.hidden = notes.length === 0;
+
+  // Problems, each one a button that points the city at it.
+  const all = layout.buildings
+    .flatMap((b) => b.problems.map((p) => ({ b, p })))
+    .sort((x, y) => y.p.cost - x.p.cost);
+  const problems = all.filter((x) => x.p.severity === 'major');
+  const minor = all.filter((x) => x.p.severity === 'minor');
+  $('problems-minor').textContent =
+    minor.length > 0
+      ? `Also unindexed, but too small to matter: ${minor.map((x) => `${x.b.name} (${formatCount(x.b.rows)} rows)`).join(', ')}.`
+      : '';
+  $('problems-section').hidden = all.length === 0;
+  const list = $('problems');
+  list.replaceChildren();
+  for (const { b, p } of problems) {
+    const li = el('li');
+    const button = el('button', 'problem', p.message);
+    const on = () => highlight(b.id);
+    const off = () => highlight(null);
+    button.addEventListener('pointerenter', on);
+    button.addEventListener('pointerleave', off);
+    button.addEventListener('focus', on);
+    button.addEventListener('blur', off);
+    li.append(button);
+    list.append(li);
+  }
+  renderRuler(layout);
 }
 
 /** The style picker: one radio button per style, in a segmented row. Returns a function to mark the current one. */
@@ -184,7 +199,7 @@ function renderRuler(layout: CityLayout) {
     svg.append(tick, text);
   }
   const cap = el('figcaption', undefined, 'Height (log scale)');
-  ruler.append(svg, cap);
+  ruler.replaceChildren(svg, cap);
 }
 
 function fillCard(card: HTMLElement, b: Building, layout: CityLayout) {

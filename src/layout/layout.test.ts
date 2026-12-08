@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { demoTown } from '../catalog/demo-town';
 import type { Catalog } from '../catalog/types';
+import { syntheticCatalog } from '../catalog/synthetic';
 import { isForeignKeyIndexed, layoutCity } from './layout';
 import { floorsForRows, formatCount } from './scale';
 
@@ -153,5 +154,25 @@ describe('layoutCity at scale', () => {
     const city = layoutCity(catalog);
     expect(city.buildings).toHaveLength(150);
     expect(performance.now() - started).toBeLessThan(5_000);
+  });
+
+  it('lays out 500 tables quickly, deterministically, on streets only', () => {
+    const catalog = syntheticCatalog(500);
+    const started = performance.now();
+    const city = layoutCity(catalog);
+    expect(performance.now() - started).toBeLessThan(3_000);
+    expect(city.buildings).toHaveLength(500);
+    expect(new Set(city.buildings.map((b) => `${b.cell.i},${b.cell.j}`)).size).toBe(500);
+    const again = layoutCity(catalog);
+    expect(again.buildings.map((b) => b.cell)).toEqual(city.buildings.map((b) => b.cell));
+  });
+
+  it('handles tiny schemas: one table, and tables with no foreign keys', () => {
+    const one: Catalog = { ...demoTown, tables: [demoTown.tables[0]], foreignKeys: [] };
+    const city = layoutCity(one);
+    expect(city.buildings).toHaveLength(1);
+    expect(city.roads).toHaveLength(0);
+    const loose: Catalog = { ...demoTown, foreignKeys: [] };
+    expect(layoutCity(loose).buildings).toHaveLength(demoTown.tables.length);
   });
 });

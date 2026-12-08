@@ -9,7 +9,7 @@ shortcut.
 
 It's meant to be fun to look at first, then useful, then a good way to learn how Postgres actually works.
 
-> Status: M0 (static city) and M1 (style option: papercraft and plan) are working for the demo town. The rest of this README is the plan.
+> Status: M0 (static city), M1 (style option: papercraft and plan) and M2 (your database) are working. The rest of this README is the plan.
 
 ## Running it
 
@@ -21,10 +21,21 @@ npm run build
 npm run gen:catalog   # reseed the demo town in PGlite (~10 s) and regenerate its catalog JSON
 ```
 
+To see your own database, run the catalog query and open the result with "Open your database…" in the panel
+(paste it, choose the file, or drop it anywhere on the page):
+
+```sh
+psql "$DATABASE_URL" -XAtf sql/catalog.sql > catalog.json
+```
+
+The dialog can also copy or download the query, for any SQL editor (in the Supabase SQL editor, copy the one value
+it returns). The catalog stays in your browser: it is remembered there until "Back to the demo town".
+
 Code map:
 
 - `src/demo/seed.ts`: the demo town's schema and seed, from Plan Yard
-- `src/catalog/`: the catalog format (`types.ts`), the demo town's catalog, generated from the seed, and a seeded
+- `src/catalog/`: the catalog format (`types.ts`), reading a pasted one (`parse.ts`: unwraps what SQL clients give
+  back, checks the shape, explains what's wrong), the demo town's catalog, generated from the seed, and a seeded
   synthetic catalog of any size (`synthetic.ts`; open the app with `?tables=300`) for testing big cities
   (`demo-town.json`, never edited by hand)
 - `sql/catalog.sql`: the read-only catalog query that produces that format from a real database
@@ -99,7 +110,8 @@ a style.
    wrong, a skewed expression. Nothing to install.
 2. **Your database** (read-only): one catalog query returns the shape of your schema as JSON, built from
    `pg_class`, `pg_attribute`, `pg_constraint`, `pg_index` and `pg_stat_user_tables`. It reads metadata and
-   statistics only, never row data. Paste the JSON in, or run it from the CLI.
+   statistics only, never row data. Run it with psql or any SQL editor and paste, choose or drop the result in the
+   app; it never leaves the browser.
 
 ## Roadmap
 
@@ -108,6 +120,7 @@ a style.
 - **M1 Style option.** Pull the papercraft look behind the style interface and add a second style to prove the
   separation holds. Style picker in the UI. *Done: papercraft and plan.*
 - **M2 Your database.** The catalog query, a JSON importer, and layouts that stay readable from 5 tables up to 500.
+  *Done: importer (paste, file, drop), layout of 500 tables in about 0.6 s, signs that thin out at a distance.*
 - **M3 Trips.** Run a query in PGlite, take its `EXPLAIN ANALYZE` plan, and act it out as traffic.
   Reuse Plan Yard's plan parser and choreographer.
 - **M4 Learning mode.** Edit tables, add indexes and statistics, and watch the city and the routes change.

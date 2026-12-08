@@ -15,6 +15,11 @@
         <p class="eyebrow">Rowtown</p>
         <h1 id="town-title"></h1>
         <p class="stats" id="town-stats"></p>
+        <p class="town-notes" id="town-notes" hidden></p>
+        <div class="source">
+          <button type="button" class="link-button" id="open-db">Open your database…</button>
+          <button type="button" class="link-button" id="use-demo" hidden>Back to the demo town</button>
+        </div>
         <fieldset class="style-picker" id="style-picker" hidden>
           <legend>Style</legend>
         </fieldset>
@@ -38,6 +43,45 @@
     </aside>
 
     <div class="card" id="card" role="status" hidden></div>
+
+    <dialog class="importer" id="importer" aria-labelledby="importer-title">
+      <form method="dialog" id="importer-form">
+        <h2 id="importer-title">Open your database</h2>
+        <p class="importer-lede">
+          Rowtown draws the shape of your database: tables, columns, indexes, foreign keys and row estimates. One
+          read-only query collects them from the system catalogs. It never reads your rows, and what you paste here stays
+          in this browser.
+        </p>
+        <ol class="importer-steps">
+          <li>
+            <strong>Run the catalog query.</strong> With psql:
+            <code class="importer-cmd">psql "$DATABASE_URL" -XAtf catalog.sql &gt; catalog.json</code>
+            Or paste it into any SQL editor (the Supabase SQL editor works) and copy the one value it returns.
+            <div class="importer-actions">
+              <button type="button" id="copy-query">Copy the query</button>
+              <button type="button" id="download-query">Download catalog.sql</button>
+              <span class="importer-status" id="copy-status" role="status"></span>
+            </div>
+          </li>
+          <li>
+            <strong>Paste the result, or drop <code>catalog.json</code> here.</strong>
+            <textarea id="importer-text" rows="6" spellcheck="false" autocomplete="off"
+              aria-label="Catalog JSON" placeholder='{"version":1,"database":"…","tables":[…]}'></textarea>
+            <label class="importer-file">
+              <input type="file" id="importer-file" accept=".json,application/json,text/plain" />
+              <span>…or choose a file</span>
+            </label>
+          </li>
+        </ol>
+        <p class="importer-error" id="importer-error" role="alert" hidden></p>
+        <div class="importer-buttons">
+          <button type="button" value="cancel" id="importer-cancel">Cancel</button>
+          <button type="submit" value="open" class="primary" id="importer-open">Draw the city</button>
+        </div>
+      </form>
+    </dialog>
+
+    <div class="drop-hint" id="drop-hint" hidden>Drop catalog.json to draw its city</div>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

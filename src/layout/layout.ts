@@ -232,12 +232,18 @@ const NEIGHBOURS_8: [number, number][] = [
   [-1, 1], [0, 1], [1, 1],
 ];
 
-const key = (i: number, j: number) => `${i},${j}`;
+/** A cell as one number, for map keys (cells stay within +-16k of the centre). */
+const key = (i: number, j: number) => (i + 16384) * 32768 + (j + 16384);
+
+/** Up to this many tables, the local search tries every swap and every free cell; past it, only nearby ones. */
+const EXHAUSTIVE = 80;
+/** How far (in cells) a table looks for swaps and moves in a big schema. */
+const REACH = 3;
 
 export function placeTables(input: PlaceInput): Map<string, Cell> {
   const { ids, schemaOf, rowsOf, inDeg, outDeg, weights } = input;
   const at = new Map<string, Cell>(); // table -> cell
-  const occupant = new Map<string, string>(); // cell key -> table
+  const occupant = new Map<number, string>(); // cell key -> table
 
   const nodeCost = (id: string, c: Cell): number => {
     let cost = COST.centre * (1 + inDeg(id)) * (Math.abs(c.i) + Math.abs(c.j));
@@ -255,7 +261,7 @@ export function placeTables(input: PlaceInput): Map<string, Cell> {
   };
 
   const freeFrontier = (): Cell[] => {
-    const seen = new Set<string>();
+    const seen = new Set<number>();
     const out: Cell[] = [];
     for (const c of at.values()) {
       for (const [di, dj] of NEIGHBOURS_8) {
@@ -309,12 +315,54 @@ export function placeTables(input: PlaceInput): Map<string, Cell> {
   // Local search: swaps and moves while they lower the total cost. Each accepted step strictly lowers it,
   // so this ends; the pass cap keeps big schemas fast.
   const sorted = [...ids].sort(cmp);
+  const exhaustive = sorted.length <= EXHAUSTIVE;
+  const rank = new Map(sorted.map((id, k) => [id, k]));
+
+  // Cells worth trying for `a` in a big schema: within REACH of where it is, and next to the tables it links to.
+  const nearby = (a: string): Cell[] => {
+    const ca = at.get(a)!;
+    const seen = new Set<number>();
+    const out: Cell[] = [];
+    const visit = (i: number, j: number) => {
+      const k = key(i, j);
+      if (seen.has(k)) return;
+      seen.add(k);
+      out.push({ i, j });
+    };
+    for (let di = -REACH; di <= REACH; di++) for (let dj = -REACH; dj <= REACH; dj++) visit(ca.i + di, ca.j + dj);
+    for (const other of weights.get(a)!.keys()) {
+      const oc = at.get(other);
+      if (oc && other !== a) for (const [di, dj] of NEIGHBOURS_8) visit(oc.i + di, oc.j + dj);
+    }
+    return out.sort((p, q) => p.j - q.j || p.i - q.i);
+  };
+  // Swap partners for `a`, each pair once (partners later in id order).
+  const partners = (x: number): string[] => {
+    if (exhaustive) return sorted.slice(x + 1);
+    const a = sorted[x];
+    const out: string[] = [];
+    for (const c of nearby(a)) {
+      const b = occupant.get(key(c.i, c.j));
+      if (b && rank.get(b)! > x) out.push(b);
+    }
+    return out;
+  };
+  // Free cells `a` could move to, `a` already lifted: the whole frontier, or the nearby cells on it.
+  const moves = (a: string, ca: Cell): Cell[] => {
+    if (exhaustive) return freeFrontier();
+    put(a, ca); // nearby() starts from a's cell
+    const cells = nearby(a);
+    lift(a);
+    return cells.filter(
+      (c) => !occupant.has(key(c.i, c.j)) && NEIGHBOURS_8.some(([di, dj]) => occupant.has(key(c.i + di, c.j + dj))),
+    );
+  };
+
   for (let pass = 0; pass < 24; pass++) {
     let improved = false;
     for (let x = 0; x < sorted.length; x++) {
-      for (let y = x + 1; y < sorted.length; y++) {
+      for (const b of partners(x)) {
         const a = sorted[x];
-        const b = sorted[y];
         const ca = at.get(a)!;
         const cb = at.get(b)!;
         const before = nodeCost(a, ca) + nodeCost(b, cb);
@@ -339,7 +387,7 @@ export function placeTables(input: PlaceInput): Map<string, Cell> {
       lift(a);
       let bestCell = ca;
       let bestCost = before;
-      for (const c of freeFrontier()) {
+      for (const c of moves(a, ca)) {
         if (c.i === ca.i && c.j === ca.j) continue;
         const cost = nodeCost(a, c);
         if (cost < bestCost - 1e-9) {
