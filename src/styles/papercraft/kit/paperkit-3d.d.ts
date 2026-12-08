@@ -39,7 +39,10 @@ export interface PrintOptions {
 
 export interface CardOptions {
   paint?: Paint | null;
-  paper: PaperTextures;
+  /** Required unless `materials` is given. */
+  paper?: PaperTextures;
+  /** Prebuilt materials of a card cut from the same outline: no print at all. */
+  materials?: THREE.Material[];
   thickness?: number;
   edgeWidth?: number;
   seed?: number;
@@ -126,3 +129,6 @@ export class PaperPost {
   render(time?: number): void;
   dispose(): void;
 }
+
+/** A copy of a paper material that keeps its paper lighting and shares its textures. */
+export function cloneMaterial<M extends THREE.Material>(m: M): M;

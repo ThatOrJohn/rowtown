@@ -7,11 +7,11 @@
 // SUBJECT  a downtown of printed cardstock blocks around the most referenced tables; look first at the tall towers and
 //          at the dirt roads, the city's problems.
 // STOCK    cardstock for buildings and fences, one cream stock under everything, the ground a single printed sheet
-// PALETTE  ground #e4ddcd (pale card), district washes #e6d9bd sand / #d5dcc6 sage / #ddd5e2 lilac / #e8d0c4 blush /
+// PALETTE  ground #e5e2da (pale grey card), district washes #e6d9bd sand / #d5dcc6 sage / #ddd5e2 lilac / #e8d0c4 blush /
 //          #d2dde3 mist; lead (buildings): brick #b4553b, ochre #c99a45, terracotta #c27458, teal #4e7b7e,
 //          slate #566a8a, plum #6b5070, moss #7d8f5c; accents: lit pane #f3c968, tissue blue #a9c6e8 (elevators),
-//          safety red #c8443a, cone orange #e8742c; asphalt #645a53, dirt #b88a5c; ink #33241a; leak #a0602c
-// LIGHT    the template's day: key #ffdcb2 3.0 from the upper left, frontal fill 0.8, warm amber shadows
+//          safety red #c8443a, cone orange #e8742c; asphalt #645a53, dirt #b88a5c; ink #33241a; leak #7a6886
+// LIGHT    soft spring: near-white key #fff0dc 2.9 from the upper left, cool lilac fill #c8c3de 0.95, mauve shadows
 // LENS     fov 26, pitch ~50 deg, a wide sharp band (0.62) and max blur 8 px: a reading lens, not a miniature
 // GROUND   one printed sheet: districts as tinted washes with torn pale borders, streets as asphalt strips (wider with
 //          load, a dashed centre on shared streets), paved and dirt driveways, basement hatches, the ground running
@@ -24,6 +24,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import * as P2 from './kit/paperkit-2d.js';
+import { onPrint } from './kit/paperkit-2d.js';
+import { BlockPrints, cityBlock, printLength } from './block';
+import { Freezer } from './freeze';
 import type { Paint, Print, Pt } from './kit/paperkit-2d.js';
 import {
   PAPER_LIGHT,
@@ -43,15 +46,18 @@ import { formatCount } from '../../layout/scale';
 import type { CityView, Style, StyleOptions } from '../style';
 
 const C = {
-  stock: '#f7f0e2',
-  ground: '#e4ddcd',
-  groundWash: ['#ddd4c0', '#e9e2d3', '#d8d2c4'],
-  districts: ['#e6d9bd', '#d5dcc6', '#ddd5e2', '#e8d0c4', '#d2dde3', '#e3e0c2'],
+  stock: '#f6f3ec',
+  ground: '#e5e2da',
+  groundWash: ['#dedad0', '#eae7df', '#d9d6ce'],
+  districts: ['#e8dfc8', '#d6decb', '#dcd6e3', '#e9d5cb', '#d3dde3', '#e3e1c8'],
   fringe: 'rgba(255,249,234,0.75)',
   lead: ['#b4553b', '#c99a45', '#c27458', '#4e7b7e', '#566a8a', '#6b5070', '#7d8f5c'],
   pane: '#f3c968',
   glass: '#6f7f8e',
   tissue: '#a9c6e8',
+  /** Walls are printed in this and tinted to their colour. */
+  neutral: '#d6d2cc',
+  doorway: '#3b2c24',
   car: '#e6b02e',
   red: '#c8443a',
   cream: '#f2e6cc',
@@ -60,7 +66,7 @@ const C = {
   dirt: '#b88a5c',
   rut: '#8a6440',
   hatch: '#5e4a3c',
-  leak: '#94633f',
+  leak: '#7a6886',
   highlight: '#f2c94c',
   highlightDirt: '#d9573f',
 };
@@ -77,15 +83,6 @@ export const papercraft: Style = {
   },
 };
 
-interface Rise {
-  h: Hinge;
-  /** Distance toward the camera, for ordering. */
-  near: number;
-  /** Seconds after its building starts (fences, cones). */
-  after: number;
-  building?: string;
-}
-
 interface Label {
   el: HTMLElement;
   anchor: THREE.Vector3;
@@ -95,6 +92,9 @@ interface Label {
   ready: () => boolean;
   district: boolean;
 }
+
+/** The floor count a wall is printed with: exact up to 8 floors, then to the nearest even count (stretched <= 7%). */
+const printFloors = (f: number) => (f <= 8 ? f : 2 * Math.round(f / 2));
 
 const rect = (x0: number, y0: number, x1: number, y1: number): Pt[] => [
   [x0, y0],
@@ -110,7 +110,17 @@ class PapercraftView implements CityView {
   private controls: OrbitControls;
   private paper: PaperTextures;
   private post!: PaperPost;
-  private rises: Rise[] = [];
+  /** Every hinged piece; it is baked into shared meshes once it has risen and stopped. */
+  private freezer = new Freezer();
+  private prints!: BlockPrints;
+  private protos = new Map<string, THREE.Object3D>();
+  private tintCache = new Map<string, { tint: THREE.Color; roofTint: THREE.Color }>();
+  /** Pieces still to build, nearest first; a few are built each frame. */
+  private queue: (() => void)[] = [];
+  /** When each building is due to rise, on the view's clock. */
+  private planned = new Map<string, number>();
+  private tissueMat!: THREE.Material;
+  private started = performance.now();
   private buildingHinge = new Map<string, Hinge>();
   private pickers: THREE.Mesh[] = [];
   private labels: Label[] = [];
@@ -127,6 +137,20 @@ class PapercraftView implements CityView {
   private last = performance.now();
   private time = 0;
   private resizeObserver: ResizeObserver;
+  /** Where the build time went, in ms (inspect from the console in dev: rowtown.view.stats). */
+  stats = {
+    ground: 0,
+    buildings: 0,
+    lights: 0,
+    prints: 0,
+    printMs: 0,
+    printPx: 0,
+    firstFrame: 0,
+    buildMs: 0,
+    builtAt: 0,
+    printHits: 0,
+    printMisses: 0,
+  };
 
   constructor(
     private host: HTMLElement,
@@ -162,11 +186,28 @@ class PapercraftView implements CityView {
     this.controls.screenSpacePanning = false;
     this.fitCamera();
 
+    onPrint((ms: number, w: number, h: number) => {
+      this.stats.prints++;
+      this.stats.printMs += ms;
+      this.stats.printPx += w * h;
+    });
+    let t = performance.now();
+    const lap = (k: 'ground' | 'buildings' | 'lights') => {
+      const now = performance.now();
+      this.stats[k] = Math.round(now - t);
+      t = now;
+    };
     this.printGround();
-    this.buildBuildings();
-    this.scene.add(this.routes);
+    lap('ground');
+    this.prints = new BlockPrints(this.paper, this.printResolution());
+    this.tissueMat = paperMaterial({ color: C.highlight, map: this.paper.map });
+    this.planBuildings();
+    lap('buildings');
+    this.scene.add(this.routes, this.freezer.group);
     this.buildLightAndLens();
-    this.choreograph();
+    lap('lights');
+    // Build what fits in the first frame now, so the city does not open empty.
+    this.buildSome(30);
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(host);
@@ -183,14 +224,16 @@ class PapercraftView implements CityView {
     const lights = paperLights(this.scene, {
       target,
       keyDir: [-0.8, 0.95, 0.55],
-      key: '#ffdcb2',
-      keyIntensity: 3.0,
-      fill: '#f2dcc2',
-      fillIntensity: 0.8,
+      // Soft spring: a near-white key against a cool lilac fill, so lit faces stay warm paper and shade turns cool
+      // (the day set's warm fill, warm sky and umber bounce made everything sepia).
+      key: '#fff0dc',
+      keyIntensity: 2.9,
+      fill: '#c8c3de',
+      fillIntensity: 0.95,
       fillDir: [0.45, 0.5, 1.0],
-      sky: '#fff0da',
-      ground: '#b39a78',
-      skyIntensity: 0.42,
+      sky: '#f3f2ef',
+      ground: '#a39d98',
+      skyIntensity: 0.45,
       shadowExtent: span * 0.75 + 12,
       distance: span + 60,
       mapSize: 4096,
@@ -204,19 +247,19 @@ class PapercraftView implements CityView {
       ramp: 0.5,
       maxBlur: 8,
       depthWeight: 0.8,
-      haze: '#e6d8bd',
+      haze: '#e2e0da',
       hazeStart: span * 0.9,
       hazeEnd: span * 3,
       hazeAmount: 0.15,
-      tint: [1.01, 0.99, 0.985],
-      saturation: 0.92,
+      tint: [0.995, 1.0, 1.012],
+      saturation: 0.95,
       greenDesat: 0.15,
       exposure: 0.88,
       contrast: 1.18,
       vignette: 0.03,
       ao: 0.7,
       aoRadius: 1.0,
-      aoTint: '#5a3214',
+      aoTint: '#3a3046',
     });
     this.post.focus.copy(this.cityFocus);
   }
@@ -437,12 +480,27 @@ class PapercraftView implements CityView {
   }
 
   // -------------------------------------------------------------------------------------------------------
-  // Buildings
+  // Buildings: labels, pickers and tissues now; the paper itself a few buildings per frame, nearest first
 
-  private buildBuildings() {
-    for (const b of this.layout.buildings) {
-      const h = this.buildBuilding(b);
-      this.buildingHinge.set(b.id, h);
+  /** Print resolution from the view: about 1.5 print pixels per screen pixel at the fitted distance. */
+  private printResolution(): number {
+    const h = Math.max(1, this.host.clientHeight);
+    const dist = this.camera.position.distanceTo(this.controls.target);
+    const screen = (h / (2 * dist * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)))) * this.renderer.getPixelRatio();
+    return Math.round(Math.min(40, Math.max(14, screen * 1.5)));
+  }
+
+  /** How far toward the camera's side of town a point is (the camera looks from +x, +z). */
+  private nearness(p: Point): number {
+    return p.x * 0.55 + p.z * 0.85;
+  }
+
+  private planBuildings() {
+    const nearest = Math.max(...this.layout.buildings.map((b) => this.nearness(b.center)));
+    const order = [...this.layout.buildings].sort((a, b) => this.nearness(b.center) - this.nearness(a.center));
+    for (const b of order) {
+      // Nearest first, a ripple back through town; a building that is built late rises as soon as it is built.
+      this.planned.set(b.id, RISE_START + (nearest - this.nearness(b.center)) * RISE_PER_UNIT);
 
       const el = document.createElement('div');
       el.className = 'building-label';
@@ -455,7 +513,8 @@ class PapercraftView implements CityView {
       rows.textContent = `${formatCount(b.rows)} rows`;
       el.append(name, rows);
       if (b.problems.some((p) => p.severity === 'major')) el.classList.add('has-problem');
-      this.addLabel(el, new THREE.Vector3(b.center.x, b.height + 0.9, b.center.z), 1 + b.centrality + b.rows / 1e9, () => h.p > 0.92);
+      const at = new THREE.Vector3(b.center.x, b.height + 0.9, b.center.z);
+      this.addLabel(el, at, 1 + b.centrality + b.rows / 1e9, () => (this.buildingHinge.get(b.id)?.p ?? 0) > 0.92);
 
       // Picking proxy: an invisible box the size of the building.
       const proxy = new THREE.Mesh(new THREE.BoxGeometry(b.width, b.height, b.depth), new THREE.MeshBasicMaterial({ visible: false }));
@@ -465,75 +524,106 @@ class PapercraftView implements CityView {
       this.scene.add(proxy);
 
       // Highlight tissue under the building, hidden until hovered.
-      const tissue = new THREE.Mesh(
-        new THREE.PlaneGeometry(b.width + 1.6, b.depth + 1.6),
-        paperMaterial({ color: C.highlight, map: this.paper.map }),
-      );
+      const tissue = new THREE.Mesh(new THREE.PlaneGeometry(b.width + 1.6, b.depth + 1.6), this.tissueMat);
       tissue.rotation.x = -Math.PI / 2;
       tissue.position.set(b.center.x, 0.012, b.center.z);
       tissue.receiveShadow = true;
       tissue.visible = false;
       this.tissues.set(b.id, tissue);
       this.scene.add(tissue);
+
+      this.queue.push(() => this.buildBuilding(b));
     }
-    for (const road of this.layout.roads) if (!road.indexed) this.addCone(road.start.to, road.start.from, road.from);
+    for (const road of this.layout.roads) {
+      if (!road.indexed) this.queue.push(() => this.addCone(road.start.to, road.start.from, road.from));
+    }
   }
 
-  private buildBuilding(b: Building): Hinge {
-    const r = P2.rng(Math.floor(b.seed * 1e6) + 1);
+  /** Build queued pieces until the frame's budget is spent. */
+  private buildSome(budgetMs: number) {
+    const t0 = performance.now();
+    while (this.queue.length > 0 && performance.now() - t0 < budgetMs) this.queue.shift()!();
+    this.stats.buildMs += performance.now() - t0;
+    if (this.queue.length === 0 && this.stats.builtAt === 0) {
+      this.stats.builtAt = Math.round(performance.now() - this.started);
+      this.stats.buildMs = Math.round(this.stats.buildMs);
+      this.stats.printHits = this.prints.hits;
+      this.stats.printMisses = this.prints.misses;
+    }
+  }
+
+  /** Raise a hinge at `start` seconds on the view's clock (now, if that has passed). */
+  private raise(h: Hinge, start: number) {
+    this.freezer.add(h);
+    if (this.options.reducedMotion) h.reset(1);
+    else h.set(1, Math.max(0, start - this.time));
+  }
+
+  private buildBuilding(b: Building) {
     const wall = C.lead[Math.floor(b.seed * C.lead.length) % C.lead.length];
-    const footprint: Pt[] = [
-      [-b.width / 2, 0],
-      [b.width / 2, 0],
-      [b.width / 2, -b.depth],
-      [-b.width / 2, -b.depth],
-    ];
-    const node = prismFold(footprint, {
+    const { tint, roofTint } = this.tints(wall);
+    // Walls are printed in a neutral grey, tinted per building, and at a bucketed floor count (stretched to the real
+    // height), so a print serves every building of about that size whatever its colour.
+    const floors = printFloors(b.floors);
+    const node = cityBlock({
+      w: b.width,
+      d: b.depth,
       h: b.height,
-      roof: 'flat',
-      paper: this.paper,
-      seed: Math.floor(b.seed * 1000) + 3,
-      thickness: 0.08,
-      edgeWidth: 0.07,
-      print: { pxPerUnit: 40, effects: 1 },
+      printH: this.layout.lobbyHeight + floors * this.layout.floorHeight,
+      tint,
+      roofTint,
+      variant: Math.floor(b.seed * 97) % 2,
       paints: {
-        wall: [0, 1, 2, 3].map((i) => this.wallPaint(b, wall, i, r)),
-        roof: this.roofPaint(wall),
+        key: `wall|${floors}`,
+        wall: (pattern) => this.wallPaint(C.neutral, floors, pattern),
+        roof: this.roofPaint(C.neutral),
       },
+      prints: this.prints,
     });
 
-    // Rooftop: a water tank or a stair house, picked by seed.
-    const top = node.userData.top as THREE.Object3D | undefined;
-    if (top && b.floors >= 3) {
+    // Rooftop: a water tank or a stair house, picked by seed; printed once, stamped on every roof.
+    const top = node.userData.top as THREE.Object3D;
+    if (b.floors >= 3) {
       if (b.seed > 0.5) {
-        const tank = prismFold(P2.shape.ngon(10, 0.42), {
-          h: 0.75,
-          roof: 'pyramid',
-          roofH: 0.3,
-          center: true,
-          paper: this.paper,
-          seed: 701,
-          print: { pxPerUnit: 40, effects: 1 },
-          paints: { wall: this.tankPaint(), roof: this.tankPaint() },
-        });
+        const tank = this.proto('tank', () =>
+          prismFold(P2.shape.ngon(8, 0.42), {
+            h: 0.75,
+            roof: 'pyramid',
+            roofH: 0.3,
+            center: true,
+            paper: this.paper,
+            seed: 701,
+            print: { pxPerUnit: this.prints.pxPerUnit, effects: 1 },
+            paints: { wall: this.tankPaint(), roof: this.tankPaint() },
+          }),
+        );
         tank.position.set(-b.width * 0.2, 0, -b.depth * 0.15);
         top.add(tank);
       } else {
-        const sw = Math.min(1.4, b.width * 0.35);
-        const box = prismFold(rect(-sw / 2, 0, sw / 2, -0.9), {
-          h: 0.55,
-          roof: 'flat',
-          center: true,
-          paper: this.paper,
-          seed: 709,
-          print: { pxPerUnit: 40, effects: 1 },
-          paints: { wall: this.plainPaint(P2.mix(wall, C.cream, 0.5)), roof: this.roofPaint(wall) },
+        const stairs = this.proto(`stairs|${wall}`, () => {
+          const g = new THREE.Group();
+          const pale = this.tints(P2.mix(wall, C.cream, 0.5)).tint;
+          const block = cityBlock({
+            w: 1.1,
+            d: 0.9,
+            h: 0.55,
+            tint: pale,
+            roofTint,
+            paints: { key: 'stairs', wall: () => this.plainPaint(C.neutral), roof: this.roofPaint(C.neutral) },
+            prints: this.prints,
+          });
+          block.position.z = 0.45; // centred on the frame
+          g.add(block);
+          return g;
         });
-        box.position.set(b.width * 0.15, 0, b.depth * 0.1);
-        top.add(box);
+        stairs.position.set(b.width * 0.15, 0, b.depth * 0.1);
+        top.add(stairs);
       }
     }
 
+    this.addWallPieces(b, node.userData.front as THREE.Object3D);
+
+    const r = P2.rng(Math.floor(b.seed * 1e6) + 1);
     const h = hinge(node, {
       at: new THREE.Vector3(b.center.x, 0.02, b.center.z + b.depth / 2),
       open: 0,
@@ -541,17 +631,114 @@ class PapercraftView implements CityView {
       rest: (r() - 0.5) * 0.03,
     });
     this.scene.add(h.group);
-    this.rises.push({ h, near: this.nearness(b.center), after: 0, building: b.id });
-
-    if (b.rls) this.addFence(b);
-    return h;
+    this.buildingHinge.set(b.id, h);
+    const start = this.planned.get(b.id) ?? RISE_START;
+    this.raise(h, start);
+    if (b.rls) this.addFence(b, start);
+    this.stats.buildings = this.buildingHinge.size;
   }
 
-  /** A wall print: cut-paper windows a floor apart, lit panes, a plinth and cornice; door, elevators by wall. */
-  private wallPaint(b: Building, color: string, wallIndex: number, r: () => number): Paint {
+  /**
+   * Pieces stuck on the front wall (the lit one, facing the camera): one tissue-blue elevator shaft per secondary
+   * index, each car stopped at some floor; and a red safety stripe along the foot if a trigger guards the table.
+   * Separate cards, so the wall print stays shared.
+   */
+  private addWallPieces(b: Building, front: THREE.Object3D) {
     const { floorHeight, lobbyHeight } = this.layout;
-    const lit = r() * 0.25 + 0.3;
-    const paneSeed = Math.floor(r() * 1e6);
+    const L = b.width;
+    // The door: the primary key gets you in.
+    if (b.hasPrimaryKey) {
+      const dw = Math.min(0.9, L * 0.3);
+      const dh = lobbyHeight * 0.9;
+      const door = this.proto(`door|${dw.toFixed(2)}`, () => {
+        const paint: Paint = (P) => {
+          P.fill(C.cream);
+          P.layer(rect(-dw / 2 + 0.08, 0, dw / 2 - 0.08, dh - 0.08), C.doorway, { depth: 0.3 });
+        };
+        return makeCard(rect(-dw / 2, 0, dw / 2, dh), { paper: this.paper, paint, seed: 520, thickness: 0.03, edgeWidth: 0.02, pxPerUnit: Math.max(24, this.prints.pxPerUnit), back: false });
+      });
+      door.position.set(L / 2, 0.02, 0.05);
+      front.add(door);
+    }
+    const n = Math.min(4, b.elevators);
+    const sw = 0.34; // one width, so shafts share prints
+    const r = P2.rng(Math.floor(b.seed * 1e5) + 17);
+    // Slots from the outside in: left edge, right edge, then nearer the door.
+    for (const f of [0.1, 0.9, 0.24, 0.76].slice(0, n)) {
+      const car = Math.floor(r() * Math.min(b.floors, 6));
+      const shaft = this.proto(`shaft|${b.floors}|${car}`, () => {
+        const hh = b.height - 0.08;
+        const pts = rect(-sw / 2, 0, sw / 2, hh);
+        const paint: Paint = (P) => {
+          P.fill('#3d5a7a');
+          P.layer(rect(-sw / 2 + 0.05, 0.03, sw / 2 - 0.05, hh - 0.03), C.tissue, { depth: 0.3 });
+          const at = lobbyHeight + car * floorHeight;
+          P.layer(rect(-sw * 0.36, at + 0.04, sw * 0.36, at + floorHeight - 0.04), C.car, { depth: 0.3 });
+        };
+        return makeCard(pts, { paper: this.paper, paint, seed: 500, thickness: 0.03, edgeWidth: 0.03, pxPerUnit: this.prints.pxPerUnit, back: false });
+      });
+      shaft.position.set(L * f, 0.04, 0.06);
+      front.add(shaft);
+    }
+    if (b.triggers > 0) {
+      const stripe = this.proto(`stripe|${printLength(L)}`, () => {
+        const P0 = printLength(L);
+        const paint: Paint = (P) => {
+          P.fill(C.cream);
+          P.draw((g) => {
+            g.fillStyle = C.red;
+            for (let x = -0.2; x < P0 + 0.2; x += 0.3) {
+              g.beginPath();
+              g.moveTo(x, 0.02);
+              g.lineTo(x + 0.15, 0.02);
+              g.lineTo(x + 0.27, 0.16);
+              g.lineTo(x + 0.12, 0.16);
+              g.closePath();
+              g.fill();
+            }
+          });
+        };
+        return makeCard(rect(0, 0, P0, 0.18), { paper: this.paper, paint, seed: 510, thickness: 0.03, edgeWidth: 0.02, pxPerUnit: this.prints.pxPerUnit, back: false });
+      });
+      stripe.scale.x = L / printLength(L);
+      stripe.position.set(0, 0.02, 0.05);
+      front.add(stripe);
+    }
+  }
+
+  /** Material tints for a lead colour: the walls' (from the neutral print to the colour) and the roof's (paler). */
+  private tints(color: string): { tint: THREE.Color; roofTint: THREE.Color } {
+    let t = this.tintCache.get(color);
+    if (!t) {
+      const n = new THREE.Color(C.neutral);
+      const c = new THREE.Color(color);
+      const tint = new THREE.Color(c.r / n.r, c.g / n.g, c.b / n.b);
+      const roofTint = new THREE.Color(1, 1, 1).lerp(tint, 0.45);
+      t = { tint, roofTint };
+      this.tintCache.set(color, t);
+    }
+    return t;
+  }
+
+  /** A prebuilt piece, built and printed once, cloned (sharing geometry and prints) for every use. */
+  private proto(key: string, make: () => THREE.Object3D): THREE.Object3D {
+    let p = this.protos.get(key);
+    if (!p) {
+      p = make();
+      this.protos.set(key, p);
+    }
+    return p.clone(true);
+  }
+
+  /**
+   * A wall print: cut-paper windows a floor apart, lit panes, a plinth and cornice. It depends only on its floors and
+   * pattern, never on one table, so buildings share it.
+   */
+  private wallPaint(color: string, floors: number, pattern: number): Paint {
+    const { floorHeight, lobbyHeight } = this.layout;
+    const height = lobbyHeight + floors * floorHeight;
+    const lit = 0.3 + pattern * 0.07;
+    const paneSeed = 1000 + pattern * 7919;
     return (P: Print) => {
       const { box } = P;
       const L = box.x1 - box.x0;
@@ -560,7 +747,7 @@ class PapercraftView implements CityView {
 
       // Plinth (the lobby) and the cornice.
       P.layer(rect(box.x0 - 0.1, 0, box.x1 + 0.1, lobbyHeight * 0.92), P2.mix(color, C.cream, 0.3), { depth: 0.35 });
-      P.layer(rect(box.x0 - 0.1, b.height - 0.16, box.x1 + 0.1, b.height + 0.1), P2.mix(color, C.cream, 0.45), { depth: 0.3, rim: 0.4 });
+      P.layer(rect(box.x0 - 0.1, height - 0.16, box.x1 + 0.1, height + 0.1), P2.mix(color, C.cream, 0.45), { depth: 0.3, rim: 0.4 });
 
       // Windows: one bay per ~1.1 units, one row per floor.
       const bays = Math.max(1, Math.round(L / 1.1));
@@ -570,7 +757,7 @@ class PapercraftView implements CityView {
       const pr = P2.rng(paneSeed);
       const lits: [number, number][] = [];
       const panes: [number, number][] = [];
-      for (let f = 0; f < b.floors; f++) {
+      for (let f = 0; f < floors; f++) {
         const y = lobbyHeight + f * floorHeight + (floorHeight - wh) / 2;
         for (let k = 0; k < bays; k++) {
           const x = box.x0 + k * bw + (bw - ww) / 2;
@@ -601,47 +788,6 @@ class PapercraftView implements CityView {
       P.glow((g) => {
         for (const [x, y] of lits) g.fillRect(x, y, ww, wh);
       });
-
-      // Front wall: the door (the primary key gets you in), and a safety stripe if a trigger guards it.
-      if (wallIndex === 0) {
-        const cx = (box.x0 + box.x1) / 2;
-        const dw = Math.min(0.9, L * 0.3);
-        if (b.hasPrimaryKey) {
-          P.layer(rect(cx - dw / 2 - 0.08, 0, cx + dw / 2 + 0.08, lobbyHeight * 0.9 + 0.08), C.cream, { depth: 0.3 });
-          P.layer(rect(cx - dw / 2, 0, cx + dw / 2, lobbyHeight * 0.9), P2.shade(color, -0.55), { depth: 0.3 });
-        }
-        if (b.triggers > 0) {
-          P.layer(rect(box.x0 - 0.1, 0, box.x1 + 0.1, 0.16), C.cream, { depth: 0.25 });
-          P.draw((g) => {
-            g.fillStyle = C.red;
-            for (let x = box.x0 - 0.2; x < box.x1 + 0.2; x += 0.3) {
-              g.beginPath();
-              g.moveTo(x, 0);
-              g.lineTo(x + 0.15, 0);
-              g.lineTo(x + 0.27, 0.16);
-              g.lineTo(x + 0.12, 0.16);
-              g.closePath();
-              g.fill();
-            }
-          });
-        }
-      }
-
-      // Front wall (the lit one, facing the camera): one tissue-blue elevator shaft per secondary index, in pairs
-      // either side of the door, each car stopped at some floor.
-      if (wallIndex === 0 && b.elevators > 0) {
-        const n = Math.min(4, b.elevators);
-        const sw = Math.min(0.4, L * 0.1);
-        // Slots from the outside in: left edge, right edge, then nearer the door.
-        const slots = [0.1, 0.9, 0.24, 0.76].slice(0, n);
-        for (const f of slots) {
-          const cx = box.x0 + L * f;
-          P.layer(rect(cx - sw / 2 - 0.05, 0.02, cx + sw / 2 + 0.05, b.height - 0.02), '#3d5a7a', { depth: 0.3 });
-          P.layer(rect(cx - sw / 2, 0.05, cx + sw / 2, b.height - 0.05), C.tissue, { depth: 0.3, rim: 0.3 });
-          const at = lobbyHeight + Math.floor(pr() * b.floors) * floorHeight;
-          P.layer(rect(cx - sw * 0.36, at + 0.04, cx + sw * 0.36, at + floorHeight - 0.04), C.car, { depth: 0.3 });
-        }
-      }
 
       P.innerShade(P2.shade(color, -0.6), { alpha: 0.28, blurPx: 8 });
     };
@@ -684,7 +830,7 @@ class PapercraftView implements CityView {
   }
 
   /** Row-level security: a picket fence round the lot, four cards on their own hinges. */
-  private addFence(b: Building) {
+  private addFence(b: Building, start: number) {
     const m = 0.9;
     const W = b.width + 2 * m;
     const D = b.depth + 2 * m;
@@ -713,18 +859,21 @@ class PapercraftView implements CityView {
       [b.center.x - W / 2, b.center.z, -Math.PI / 2, D],
     ];
     sides.forEach(([x, z, yaw, len], k) => {
-      const card = makeCard(picket(len), {
-        paper: this.paper,
-        paint,
-        seed: 300 + k,
-        thickness: 0.05,
-        edgeWidth: 0.04,
-        pxPerUnit: 40,
-        back: 'mirror',
-      });
+      // Fences of the same length share one print.
+      const card = this.proto(`fence|${len.toFixed(2)}`, () =>
+        makeCard(picket(len), {
+          paper: this.paper,
+          paint,
+          seed: 300,
+          thickness: 0.05,
+          edgeWidth: 0.04,
+          pxPerUnit: 32,
+          back: 'mirror',
+        }),
+      );
       const h = hinge(card, { at: new THREE.Vector3(x, 0.03, z), yaw, open: 0, size: 0.2, rest: 0 });
       this.scene.add(h.group);
-      this.rises.push({ h, near: this.nearness(b.center), after: 0.35 + k * 0.06, building: b.id });
+      this.raise(h, start + 0.35 + k * 0.06);
     });
   }
 
@@ -743,38 +892,16 @@ class PapercraftView implements CityView {
       P.felt(0.3);
       P.layer(rect(-0.3, 0.3, 0.3, 0.44), '#f6eedb', { depth: 0.2 });
     };
-    const cross = crossCard(pts, { paper: this.paper, paint, seed: 400, thickness: 0.05, edgeWidth: 0.04, pxPerUnit: 48 });
+    const cross = this.proto('cone', () =>
+      crossCard(pts, { paper: this.paper, paint, seed: 400, thickness: 0.05, edgeWidth: 0.04, pxPerUnit: 48 }),
+    );
     // Stand it on the street side of the track, a little off its centre line.
     const ux = Math.sign(at.x - from.x);
     const uz = Math.sign(at.z - from.z);
     const pos = new THREE.Vector3(at.x - ux * 0.4 + uz * 0.75, 0.03, at.z - uz * 0.4 + ux * 0.75);
     const h = hinge(cross, { at: pos, yaw: 0.6, open: 0, size: 0.1 });
     this.scene.add(h.group);
-    this.rises.push({ h, near: this.nearness(at), after: 0.5, building: buildingId });
-  }
-
-  // -------------------------------------------------------------------------------------------------------
-  // Choreography: nearest first, a ripple back through town
-
-  /** How far toward the camera's side of town a point is (the camera looks from +x, +z). */
-  private nearness(p: Point): number {
-    return p.x * 0.55 + p.z * 0.85;
-  }
-
-  private choreograph() {
-    const nearest = Math.max(...this.rises.map((r) => r.near));
-    const startOf = new Map<string, number>();
-    for (const r of this.rises) {
-      if (r.building && r.after === 0) startOf.set(r.building, RISE_START + (nearest - r.near) * RISE_PER_UNIT);
-    }
-    for (const r of this.rises) {
-      if (this.options.reducedMotion) {
-        r.h.reset(1);
-        continue;
-      }
-      const base = (r.building ? startOf.get(r.building) : undefined) ?? RISE_START;
-      r.h.set(1, base + r.after);
-    }
+    this.raise(h, (this.planned.get(buildingId) ?? RISE_START) + 0.5);
   }
 
   // -------------------------------------------------------------------------------------------------------
@@ -887,10 +1014,14 @@ class PapercraftView implements CityView {
     const dt = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
     this.last = now;
     this.time += dt;
-    for (const r of this.rises) r.h.update(dt);
+    if (this.queue.length > 0) this.buildSome(8);
+    for (const h of this.freezer.moving) h.update(dt);
+    this.freezer.update(dt);
     this.controls.update();
     this.post.focus.lerp(this.focusGoal, 1 - Math.exp(-dt * 6));
+    const t = performance.now();
     this.post.render(this.time);
+    if (this.stats.firstFrame === 0) this.stats.firstFrame = Math.round(performance.now() - t);
     this.placeLabels();
   };
 
@@ -965,6 +1096,8 @@ class PapercraftView implements CityView {
         m.dispose();
       }
     });
+    this.prints.dispose();
+    this.freezer.dispose();
     this.post.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();

@@ -52,3 +52,5 @@ export const shape: {
   ngon(n?: number, r?: number, opts?: { phase?: number }): Pt[];
   roundedRect(w: number, h: number, r?: number, segs?: number): Pt[];
 };
+
+export function onPrint(fn: ((ms: number, w: number, h: number) => void) | null): void;

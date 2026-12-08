@@ -1,13 +1,13 @@
 :root {
-  --paper: #f6efdf;
-  --table: #e4d6b9;
+  --paper: #f7f4ed;
+  --table: #e2dfd7;
   --ink: #3a2e28;
   --ink-soft: #6f6157;
   --accent: #e2684c;
   --dirt: #b9875a;
   --road: #5d5651;
   --font: 'Avenir Next', 'Avenir', 'Nunito', 'Segoe UI', system-ui, sans-serif;
-  --shadow: 0 1px 0 rgb(58 46 40 / 0.08), 0 6px 18px -6px rgb(58 46 40 / 0.35);
+  --shadow: 0 1px 0 rgb(50 44 56 / 0.08), 0 6px 18px -6px rgb(50 44 56 / 0.32);
   font-family: var(--font);
   color: var(--ink);
 }
@@ -22,7 +22,7 @@ body {
   height: 100%;
   overflow: hidden;
   background:
-    radial-gradient(ellipse at 60% 40%, #eee2c8 0%, transparent 70%),
+    radial-gradient(ellipse at 60% 40%, #ece9e2 0%, transparent 70%),
     var(--table);
 }
 

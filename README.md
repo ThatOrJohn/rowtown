@@ -24,11 +24,14 @@ npm run gen:catalog   # reseed the demo town in PGlite (~10 s) and regenerate it
 Code map:
 
 - `src/demo/seed.ts`: the demo town's schema and seed, from Plan Yard
-- `src/catalog/`: the catalog format (`types.ts`) and the demo town's catalog, generated from the seed
+- `src/catalog/`: the catalog format (`types.ts`), the demo town's catalog, generated from the seed, and a seeded
+  synthetic catalog of any size (`synthetic.ts`; open the app with `?tables=300`) for testing big cities
   (`demo-town.json`, never edited by hand)
 - `sql/catalog.sql`: the read-only catalog query that produces that format from a real database
 - `src/layout/`: catalog → city layout. Pure, deterministic, no rendering
-- `src/styles/`: the style interface, and `papercraft/`, the first style (three.js)
+- `src/styles/`: the style interface, and `papercraft/`, the first style (three.js). Its buildings are city blocks
+  (`block.ts`) whose prints are shared by size and tinted per building, built a few per frame nearest first, and
+  baked into one mesh per print once they stop moving (`freeze.ts`), so a few hundred tables stay at frame rate
 - `src/app/`: panel, legend and hover card; they read the layout, never the style's internals
 
 ## The metaphor
