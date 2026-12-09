@@ -27,6 +27,11 @@ npm run build
 npm run gen:catalog   # reseed the demo town in PGlite (~10 s) and regenerate its catalog JSON
 ```
 
+It deploys to GitHub Pages from `.github/workflows/pages.yml` on every push to `main`: tests, then a build under the
+repository's Pages path. Turn it on once in Settings → Pages → Source: GitHub Actions. To check a Pages build
+locally: `npm run build -- --base=/rowtown/ && npx vite preview --base=/rowtown/`, then open
+http://localhost:4173/rowtown/.
+
 To see your own database, run the catalog query and open the result with "Open your database…" in the panel
 (paste it, choose the file, or drop it anywhere on the page):
 
