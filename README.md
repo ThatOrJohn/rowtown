@@ -42,7 +42,7 @@ repository's Pages path. Turn it on once in Settings → Pages → Source: GitHu
 locally: `npm run build -- --base=/rowtown/ && npx vite preview --base=/rowtown/`, then open
 http://localhost:4173/rowtown/.
 
-To see your own database, run the catalog query and open the result with "Open your database…" in the panel
+To see your own database, run the catalog query and open the result with "Open your Postgres database…" in the panel
 (paste it, choose the file, or drop it anywhere on the page):
 
 ```sh

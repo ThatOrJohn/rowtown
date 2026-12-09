@@ -17,7 +17,7 @@
         <p class="stats" id="town-stats"></p>
         <p class="town-notes" id="town-notes" hidden></p>
         <div class="source">
-          <button type="button" class="link-button" id="open-db">Open your database…</button>
+          <button type="button" class="link-button" id="open-db">Open your Postgres database…</button>
           <button type="button" class="link-button" id="use-demo" hidden>Back to the demo town</button>
           <button type="button" class="link-button" id="open-share">Share this city…</button>
         </div>
@@ -87,10 +87,14 @@
 
     <dialog class="importer" id="importer" aria-labelledby="importer-title">
       <form method="dialog" id="importer-form">
-        <h2 id="importer-title">Open your database</h2>
+        <h2 id="importer-title">Open your Postgres database</h2>
         <p class="importer-lede">
-          Rowtown draws the shape of your database: tables, columns, indexes, foreign keys and row estimates. One
-          read-only query collects them from the system catalogs. It never reads your rows, and what you paste here stays
+          Rowtown works with <strong>PostgreSQL 14 or later</strong> (including Supabase, Neon, RDS and other hosted
+          Postgres). Other databases such as MySQL, SQLite or SQL Server aren't supported.
+        </p>
+        <p class="importer-lede">
+          It draws the shape of your database: tables, columns, indexes, foreign keys and row estimates. One read-only
+          query collects them from the Postgres system catalogs. It never reads your rows, and what you paste here stays
           in this browser.
         </p>
         <ol class="importer-steps">
