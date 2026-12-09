@@ -300,6 +300,15 @@ h2 {
   gap: 6px;
 }
 
+.problem-group + .problem-group {
+  margin-top: 12px;
+}
+
+.problem-group h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+}
+
 .problems-minor {
   margin: 8px 0 0;
   font-size: 11px;

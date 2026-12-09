@@ -60,7 +60,15 @@ has four recorded queries ready to play, three with a fix to compare.
 about 20 s the first time, a few seconds after). Then its queries run live, a fix is applied to the town (an index
 adds an elevator, and can pave a dirt road) before the query runs again, and your own SQL runs too: a query plays as
 a trip (always rolled back), anything else (CREATE INDEX, ALTER TABLE, CREATE STATISTICS, ANALYZE) changes the town
-and the city is redrawn from it: a new column widens a building, a new foreign key is a dirt road until you index it. "Rebuild the town" undoes every change.
+and the city is redrawn from it: a new column widens a building, a new foreign key is a dirt road until you index it.
+A played UPDATE or DELETE is rolled back but leaves dead rows behind, and the health inspector says so until you
+VACUUM. "Rebuild the town" undoes every change.
+
+The **health inspector** in the panel lists what a city needs, each problem a button that points at its building:
+dirt roads (foreign keys with no index), unused indexes (never scanned since statistics were reset, and not
+enforcing anything), tables full of dead rows, tables with no primary key, and tables never analyzed. Small cases
+are named in one line under each heading. A catalog from before these checks gets the dirt roads only, and a note to
+run the query again. The demo town's index use is left out: counts from its seed say nothing.
 
 Once the town runs live, the **puzzles** open up. Each level is a delivery, a query you may not change, with a goal:
 visit fewer than so many floors (rows read), make the trip without stopping to sort, never go into a table (read
@@ -80,7 +88,8 @@ Code map:
   synthetic catalog of any size (`synthetic.ts`; open the app with `?tables=300`) for testing big cities
   (`demo-town.json`, never edited by hand)
 - `sql/catalog.sql`: the read-only catalog query that produces that format from a real database
-- `src/layout/`: catalog → city layout. Pure, deterministic, no rendering
+- `src/layout/`: catalog → city layout. Pure, deterministic, no rendering. `health.ts` is the health inspector's
+  checks
 - `src/styles/`: the style interface and the styles. Each has its name, legend and hint in `index.ts` and its
   drawing in `view.ts`, loaded only when the style is shown, so three.js stays out of the first download (about
   90 kB of app, then the style's view). `papercraft/` is the first style (three.js). Its buildings are city blocks
@@ -188,8 +197,10 @@ a style.
   visited", "no stop to sort", "never go into the table", "get the planner's guess within 2×"), judged live.
   Tables can be edited too (ALTER TABLE: columns and keys), and the city follows.*
   Next: levels about designing tables, not only indexing them.
+- **M5 Health inspector.** Unindexed foreign keys, unused indexes, dead rows, missing primary keys and tables never
+  analyzed, listed in the panel and marked on the buildings' signs. *Done.* Next: draw each kind in the city itself
+  (an idle elevator, a heap of dead rows), in both styles.
 - **Later, maybe:**
-  - Health inspector: unindexed foreign keys, unused indexes, bloat, shown as city problems
   - Time-lapse of migration history
   - Live traffic from `pg_stat_statements`
 

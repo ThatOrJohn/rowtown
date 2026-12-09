@@ -4,7 +4,7 @@
 import type { Catalog } from '../catalog/types';
 import type { CityLayout } from '../layout/types';
 import { LiveTown } from '../live/client';
-import { isPlayable } from '../live/sql';
+import { isPlayable, stripComments } from '../live/sql';
 import type { CityView, TripScene } from '../styles/style';
 import { DEMO_QUERIES } from '../trips/demo-queries';
 import { buildTrip, compareWork, tripState, tripWork } from '../trips/trip';
@@ -19,6 +19,13 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
   if (className) e.className = className;
   if (text !== undefined) e.textContent = text;
   return e;
+}
+
+/** Two layouts of one town with every building and road where it was: a trip on one plays on the other. */
+function sameGround(a: CityLayout, b: CityLayout): boolean {
+  const ground = (l: CityLayout) =>
+    JSON.stringify([l.buildings.map((x) => [x.id, x.center, x.width, x.depth, x.height]), l.roads.map((r) => [r.id, r.path])]);
+  return ground(a) === ground(b);
 }
 
 export interface Trips {
@@ -338,6 +345,8 @@ export function mountTrips({ reducedMotion, onDemoCatalog }: TripsOptions): Trip
       if (isPlayable(sql)) {
         await playLive(sql, 'Your query');
         sqlStatus.textContent = '';
+        // Rolled back, but not without a trace: an UPDATE or DELETE leaves dead rows. Look again (the trip plays on).
+        if (!/^\s*(select|values|table)\b/i.test(stripComments(sql))) await refreshCity();
       } else {
         await live.run(sql);
         await refreshCity();
@@ -380,7 +389,9 @@ export function mountTrips({ reducedMotion, onDemoCatalog }: TripsOptions): Trip
 
   return {
     setCity(next, demo) {
-      end();
+      // The same town redrawn with nothing moved (dead rows after a played UPDATE, say): the trip plays on.
+      const keep = trip && layout && demo === demoShowing && sameGround(layout, next);
+      if (!keep) end();
       layout = next;
       const first = !demoShowing && demo;
       demoShowing = demo;

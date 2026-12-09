@@ -39,12 +39,16 @@
      "unique": true,
      "primary": true,
      "expression": false,
-     "partial": false
+     "partial": false,
+     "bytes": 16384
     }
    ],
    "statistics": [],
    "seqScans": 4,
-   "idxScans": 0
+   "idxScans": 0,
+   "deadRows": 0,
+   "lastVacuum": null,
+   "analyzed": true
   },
   {
    "schema": "public",
@@ -92,12 +96,16 @@
      "unique": true,
      "primary": true,
      "expression": false,
-     "partial": false
+     "partial": false,
+     "bytes": 1359872
     }
    ],
    "statistics": [],
    "seqScans": 5,
-   "idxScans": 0
+   "idxScans": 0,
+   "deadRows": 0,
+   "lastVacuum": null,
+   "analyzed": true
   },
   {
    "schema": "public",
@@ -136,12 +144,16 @@
      "unique": true,
      "primary": true,
      "expression": false,
-     "partial": false
+     "partial": false,
+     "bytes": 819200
     }
    ],
    "statistics": [],
    "seqScans": 3,
-   "idxScans": 0
+   "idxScans": 0,
+   "deadRows": 0,
+   "lastVacuum": null,
+   "analyzed": true
   },
   {
    "schema": "public",
@@ -194,7 +206,8 @@
      "unique": false,
      "primary": false,
      "expression": false,
-     "partial": false
+     "partial": false,
+     "bytes": 11984896
     },
     {
      "name": "order_items_pkey",
@@ -204,12 +217,16 @@
      "unique": true,
      "primary": true,
      "expression": false,
-     "partial": false
+     "partial": false,
+     "bytes": 19644416
     }
    ],
    "statistics": [],
    "seqScans": 5,
-   "idxScans": 0
+   "idxScans": 0,
+   "deadRows": 0,
+   "lastVacuum": null,
+   "analyzed": true
   },
   {
    "schema": "public",
@@ -262,7 +279,8 @@
      "unique": false,
      "primary": false,
      "expression": false,
-     "partial": false
+     "partial": false,
+     "bytes": 1843200
     },
     {
      "name": "orders_customer_id_idx",
@@ -272,7 +290,8 @@
      "unique": false,
      "primary": false,
      "expression": false,
-     "partial": false
+     "partial": false,
+     "bytes": 3203072
     },
     {
      "name": "orders_pkey",
@@ -282,7 +301,8 @@
      "unique": true,
      "primary": true,
      "expression": false,
-     "partial": false
+     "partial": false,
+     "bytes": 5627904
     },
     {
      "name": "orders_status_channel_idx",
@@ -293,12 +313,16 @@
      "unique": false,
      "primary": false,
      "expression": false,
-     "partial": false
+     "partial": false,
+     "bytes": 1794048
     }
    ],
    "statistics": [],
    "seqScans": 11,
-   "idxScans": 250000
+   "idxScans": 250000,
+   "deadRows": 0,
+   "lastVacuum": null,
+   "analyzed": true
   },
   {
    "schema": "public",
@@ -351,7 +375,8 @@
      "unique": false,
      "primary": false,
      "expression": false,
-     "partial": false
+     "partial": false,
+     "bytes": 5414912
     },
     {
      "name": "payments_pkey",
@@ -361,12 +386,16 @@
      "unique": true,
      "primary": true,
      "expression": false,
-     "partial": false
+     "partial": false,
+     "bytes": 5406720
     }
    ],
    "statistics": [],
    "seqScans": 3,
-   "idxScans": 0
+   "idxScans": 0,
+   "deadRows": 0,
+   "lastVacuum": null,
+   "analyzed": true
   },
   {
    "schema": "public",
@@ -424,7 +453,8 @@
      "unique": false,
      "primary": false,
      "expression": false,
-     "partial": false
+     "partial": false,
+     "bytes": 106496
     },
     {
      "name": "products_pkey",
@@ -434,7 +464,8 @@
      "unique": true,
      "primary": true,
      "expression": false,
-     "partial": false
+     "partial": false,
+     "bytes": 286720
     },
     {
      "name": "products_sku_key",
@@ -444,12 +475,16 @@
      "unique": true,
      "primary": false,
      "expression": false,
-     "partial": false
+     "partial": false,
+     "bytes": 442368
     }
    ],
    "statistics": [],
    "seqScans": 8,
-   "idxScans": 1
+   "idxScans": 1,
+   "deadRows": 0,
+   "lastVacuum": null,
+   "analyzed": true
   },
   {
    "schema": "public",
@@ -487,12 +522,16 @@
      "unique": true,
      "primary": true,
      "expression": false,
-     "partial": false
+     "partial": false,
+     "bytes": 16384
     }
    ],
    "statistics": [],
    "seqScans": 3,
-   "idxScans": 0
+   "idxScans": 0,
+   "deadRows": 0,
+   "lastVacuum": null,
+   "analyzed": true
   },
   {
    "schema": "public",
@@ -540,7 +579,8 @@
      "unique": true,
      "primary": true,
      "expression": false,
-     "partial": false
+     "partial": false,
+     "bytes": 1810432
     },
     {
      "name": "reviews_product_id_idx",
@@ -550,12 +590,16 @@
      "unique": false,
      "primary": false,
      "expression": false,
-     "partial": false
+     "partial": false,
+     "bytes": 843776
     }
    ],
    "statistics": [],
    "seqScans": 4,
-   "idxScans": 0
+   "idxScans": 0,
+   "deadRows": 0,
+   "lastVacuum": null,
+   "analyzed": true
   },
   {
    "schema": "public",
@@ -603,7 +647,8 @@
      "unique": false,
      "primary": false,
      "expression": false,
-     "partial": false
+     "partial": false,
+     "bytes": 5308416
     },
     {
      "name": "shipments_pkey",
@@ -613,12 +658,16 @@
      "unique": true,
      "primary": true,
      "expression": false,
-     "partial": false
+     "partial": false,
+     "bytes": 5300224
     }
    ],
    "statistics": [],
    "seqScans": 3,
-   "idxScans": 0
+   "idxScans": 0,
+   "deadRows": 0,
+   "lastVacuum": null,
+   "analyzed": true
   },
   {
    "schema": "public",
@@ -656,12 +705,16 @@
      "unique": true,
      "primary": true,
      "expression": false,
-     "partial": false
+     "partial": false,
+     "bytes": 16384
     }
    ],
    "statistics": [],
    "seqScans": 2,
-   "idxScans": 0
+   "idxScans": 0,
+   "deadRows": 0,
+   "lastVacuum": null,
+   "analyzed": true
   },
   {
    "schema": "public",
@@ -699,12 +752,16 @@
      "unique": true,
      "primary": true,
      "expression": false,
-     "partial": false
+     "partial": false,
+     "bytes": 16384
     }
    ],
    "statistics": [],
    "seqScans": 4,
-   "idxScans": 0
+   "idxScans": 0,
+   "deadRows": 0,
+   "lastVacuum": null,
+   "analyzed": true
   }
  ],
  "foreignKeys": [

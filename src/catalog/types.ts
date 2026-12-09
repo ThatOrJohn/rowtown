@@ -19,6 +19,12 @@ export interface CatalogIndex {
   expression: boolean;
   /** True if the index has a WHERE clause. */
   partial: boolean;
+  /**
+   * Times the planner used it (pg_stat_user_indexes.idx_scan) since statistics were last reset, and its size. Missing
+   * in catalogs from before Rowtown read them, and left out of the demo town's, where counts from the seed say nothing.
+   */
+  scans?: number;
+  bytes?: number;
 }
 
 /** An extended statistics object (CREATE STATISTICS): what the planner knows about how columns relate. */
@@ -50,6 +56,11 @@ export interface CatalogTable {
   statistics?: CatalogStatistics[];
   seqScans: number | null;
   idxScans: number | null;
+  /** Dead row versions VACUUM hasn't reclaimed yet (n_dead_tup), and when it last ran (by hand or autovacuum). */
+  deadRows?: number;
+  lastVacuum?: string | null;
+  /** False if the table has never been analyzed: its row count is unknown, not zero. */
+  analyzed?: boolean;
 }
 
 export interface CatalogKeyRef {
@@ -70,6 +81,8 @@ export interface Catalog {
   version: 1;
   database: string;
   generatedAt: string;
+  /** When this database's statistics were last reset (null: never, or not known): what "unused" is measured from. */
+  statsSince?: string | null;
   tables: CatalogTable[];
   foreignKeys: CatalogForeignKey[];
 }

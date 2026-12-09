@@ -117,6 +117,18 @@ describe.skipIf(!import.meta.env.LIVE)('the live demo town', () => {
     expect(width(back, 'reviews')).toBe(width(before, 'reviews'));
   }, 60_000);
 
+  it('shows the dead rows a rolled-back update leaves, until VACUUM', async () => {
+    const custs = async () =>
+      layoutCity(await catalog(db, catalogSql)).buildings.find((b) => b.name === 'customers')!.problems.find((p) => p.kind === 'dead-rows');
+    expect(await custs()).toBeUndefined();
+    await explain(db, 'UPDATE customers SET tier = tier;'); // played, so rolled back: 60k dead versions
+    const found = await custs();
+    expect(found?.severity).toBe('major');
+    expect(found?.message).toMatch(/of the rows in customers are dead/);
+    await run(db, 'VACUUM customers;');
+    expect(await custs()).toBeUndefined();
+  }, 60_000);
+
   it('rolls back what a played query changes', async () => {
     const count = async () => (await db.query<{ n: number }>('SELECT count(*)::int AS n FROM reviews')).rows[0].n;
     const n = await count();

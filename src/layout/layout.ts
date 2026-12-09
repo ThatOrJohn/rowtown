@@ -11,6 +11,7 @@
 
 import type { Catalog, CatalogForeignKey, CatalogTable } from '../catalog/types';
 import { floorsForRows, formatCount, widthForColumns } from './scale';
+import { healthProblems } from './health';
 import type {
   Bounds,
   Building,
@@ -179,6 +180,9 @@ export function layoutCity(catalog: Catalog, options: LayoutOptions = {}): CityL
     });
   }
 
+  // The health inspector's findings, from each table's own statistics.
+  for (const [id, t] of byId) buildingById.get(id)!.problems.push(...healthProblems(t, catalog.statsSince));
+
   // Districts.
   const bySchema = new Map<string, Cell[]>();
   for (const b of buildings) {
@@ -212,6 +216,8 @@ export function layoutCity(catalog: Catalog, options: LayoutOptions = {}): CityL
       roads: links.filter((l) => l.from !== l.to).length,
       dirtRoads: links.filter((l) => l.from !== l.to && !l.indexed).length,
     },
+    // Older catalogs lack what the health inspector reads beyond foreign keys: say so rather than give a clean bill.
+    healthChecked: catalog.tables.some((t) => t.deadRows !== undefined),
   };
 }
 

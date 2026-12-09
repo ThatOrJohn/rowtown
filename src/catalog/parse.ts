@@ -79,6 +79,8 @@ function index(v: unknown, where: string): CatalogIndex {
     primary: o.primary === true,
     expression: o.expression === true,
     partial: o.partial === true,
+    ...(o.scans === undefined || o.scans === null ? {} : { scans: num(o.scans, `${where}: scans`) }),
+    ...(o.bytes === undefined || o.bytes === null ? {} : { bytes: num(o.bytes, `${where}: bytes`) }),
   };
 }
 
@@ -107,6 +109,9 @@ function table(v: unknown, n: number): CatalogTable {
         : list(o.statistics, `${where}: statistics`).map((x, k) => statistics(x, `${where}, statistics ${k + 1}`)),
     seqScans: scans(o.seqScans, `${where}: seqScans`),
     idxScans: scans(o.idxScans, `${where}: idxScans`),
+    ...(o.deadRows === undefined || o.deadRows === null ? {} : { deadRows: num(o.deadRows, `${where}: deadRows`) }),
+    ...(o.lastVacuum === undefined ? {} : { lastVacuum: typeof o.lastVacuum === 'string' ? o.lastVacuum : null }),
+    ...(typeof o.analyzed === 'boolean' ? { analyzed: o.analyzed } : {}),
   };
 }
 
@@ -170,6 +175,7 @@ export function parseCatalog(text: string): ParseResult {
         version: 1,
         database: typeof o.database === 'string' && o.database ? o.database : 'database',
         generatedAt: typeof o.generatedAt === 'string' ? o.generatedAt : '',
+        ...(o.statsSince === undefined ? {} : { statsSince: typeof o.statsSince === 'string' ? o.statsSince : null }),
         tables: unique,
         foreignKeys: kept,
       },

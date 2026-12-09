@@ -51,9 +51,13 @@ const trips = mountTrips({
   },
 });
 
-/** What the city is drawn from, for telling whether a live change needs a redraw (rows, columns, keys, indexes). */
+/**
+ * What the city is drawn from, for telling whether a live change needs a redraw (rows, columns, keys, indexes, dead
+ * rows). Scan counts change with every query and are never drawn: left out.
+ */
 function shape(c: Catalog): string {
-  return JSON.stringify([c.tables, c.foreignKeys]);
+  const tables = c.tables.map(({ seqScans: _s, idxScans: _i, ...t }) => t);
+  return JSON.stringify([tables, c.foreignKeys]);
 }
 
 /** Bumped by each mount: a style still loading when another mount starts draws nothing. */

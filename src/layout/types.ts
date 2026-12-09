@@ -12,12 +12,15 @@ export interface Cell {
 }
 
 export interface Problem {
-  kind: 'unindexed-fk';
-  /** 'minor' when the scan it causes is small enough not to matter (see MINOR_SCAN_ROWS). */
+  /** A dirt road (layout.ts), or one of the health inspector's findings (health.ts). */
+  kind: 'unindexed-fk' | 'unused-index' | 'dead-rows' | 'no-primary-key' | 'never-analyzed';
+  /** 'minor' when it's too small to matter much (a scan of a small table, a small idle index). */
   severity: 'major' | 'minor';
-  /** Rows read by the scan this problem causes: what to sort by. */
+  /** How big it is, to sort problems of one kind: rows read, bytes, dead rows. */
   cost: number;
   message: string;
+  /** What it's about, when that isn't the table itself (an index's name). */
+  subject?: string;
   /** The road this problem sits on, if any. */
   roadId?: string;
 }
@@ -127,4 +130,6 @@ export interface CityLayout {
     roads: number;
     dirtRoads: number;
   };
+  /** The catalog has what the health inspector reads beyond foreign keys (dead rows, index use, analyze). */
+  healthChecked: boolean;
 }

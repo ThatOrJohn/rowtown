@@ -1,7 +1,8 @@
 -- Rowtown catalog query.
 --
 -- Returns one JSON document describing the shape of the database: tables, columns, indexes, foreign keys
--- and planner statistics. It reads system catalogs and statistics views only, never row data.
+-- and planner statistics (with index use, dead rows and vacuums, for the health inspector). It reads system
+-- catalogs and statistics views only, never row data.
 -- Needs Postgres 14 or later (extended statistics on expressions).
 -- The output matches the Catalog type in src/catalog/types.ts.
 --
@@ -15,6 +16,7 @@ with rels as (
          greatest(c.reltuples, 0)::bigint as rows,          -- reltuples is -1 until the first ANALYZE
          pg_total_relation_size(c.oid) as bytes,
          coalesce(pg_relation_size(nullif(c.reltoastrelid, 0)), 0) as toast_bytes,   -- TOAST heap only: its index is never empty
+         c.reltuples >= 0 as analyzed,
          c.relrowsecurity as rls
   from pg_class c
   join pg_namespace n on n.oid = c.relnamespace
@@ -39,6 +41,7 @@ select json_build_object(
   'version', 1,
   'database', current_database(),
   'generatedAt', now(),
+  'statsSince', (select stats_reset from pg_stat_database where datname = current_database()),
   'tables', coalesce((
     select json_agg(json_build_object(
       'schema', r.schema,
@@ -71,7 +74,9 @@ select json_build_object(
           'unique', ix.indisunique,
           'primary', ix.indisprimary,
           'expression', ix.indexprs is not null,
-          'partial', ix.indpred is not null
+          'partial', ix.indpred is not null,
+          'scans', (select si.idx_scan from pg_stat_user_indexes si where si.indexrelid = ix.indexrelid),
+          'bytes', pg_relation_size(ix.indexrelid)
         ) order by ic.relname)
         from pg_index ix
         join pg_class ic on ic.oid = ix.indexrelid
@@ -95,7 +100,10 @@ select json_build_object(
         where x.stxrelid = r.oid
       ), '[]'),
       'seqScans', s.seq_scan,
-      'idxScans', s.idx_scan
+      'idxScans', s.idx_scan,
+      'deadRows', s.n_dead_tup,
+      'lastVacuum', greatest(s.last_vacuum, s.last_autovacuum),
+      'analyzed', r.analyzed
     ) order by r.schema, r.name)
     from rels r
     left join pg_stat_user_tables s on s.relid = r.oid

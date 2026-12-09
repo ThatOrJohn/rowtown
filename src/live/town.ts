@@ -6,6 +6,7 @@
 
 import type { PGlite } from '@electric-sql/pglite';
 import type { Catalog } from '../catalog/types';
+import { withoutIndexUse } from '../catalog/usage';
 import { SCHEMA, SEED_STEPS, SEED_VERSION } from '../demo/seed';
 import { answerHashSql, stripComments } from './sql';
 
@@ -80,6 +81,9 @@ export async function answerHash(db: PGlite, sql: string): Promise<string> {
 
 /** The town's catalog now, from the same query a real database runs (sql/catalog.sql). */
 export async function catalog(db: PGlite, catalogSql: string): Promise<Catalog> {
+  // PGlite has no background process to write out activity statistics (dead rows, scans): ask for it, so the
+  // catalog sees what the last statements did.
+  await db.query('SELECT pg_stat_force_next_flush()');
   const { rows } = await db.query<{ catalog: Catalog }>(catalogSql);
-  return { ...rows[0].catalog, database: 'demo_town', generatedAt: 'live' };
+  return withoutIndexUse({ ...rows[0].catalog, database: 'demo_town', generatedAt: 'live' });
 }

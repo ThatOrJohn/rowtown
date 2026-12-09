@@ -1,7 +1,8 @@
 // The side panel, legend and hover card. Data-driven; knows nothing about how the city is drawn.
 
 import { formatBytes, formatCount } from '../layout/scale';
-import type { Building, CityLayout } from '../layout/types';
+import { PROBLEM_KINDS } from '../layout/health';
+import type { Building, CityLayout, Problem } from '../layout/types';
 import { MEANINGS } from '../styles/style';
 import type { CityView, Style } from '../styles/style';
 
@@ -90,6 +91,27 @@ export function mountPanel(host: HTMLElement, options: PanelOptions): Panel {
   };
 }
 
+/** How each kind of problem is headed, and how its small cases are summed up in one line. */
+const PROBLEM_GROUPS: Record<Problem['kind'], { title: string; minor: string }> = {
+  'unindexed-fk': { title: 'Dirt roads: foreign keys with no index', minor: 'Also unindexed, but too small to matter' },
+  'unused-index': { title: 'Unused indexes', minor: 'Small and unused' },
+  'dead-rows': { title: 'Dead rows waiting for VACUUM', minor: 'A few dead rows' },
+  'no-primary-key': { title: 'No primary key', minor: 'Small tables without one' },
+  'never-analyzed': { title: 'Never analyzed', minor: 'Also never analyzed' },
+};
+
+/** A small problem, in a few words: the table and its measure. */
+function minorName(b: Building, p: Problem): string {
+  switch (p.kind) {
+    case 'unused-index':
+      return `${p.subject ?? b.name} (${formatBytes(p.cost)})`;
+    case 'dead-rows':
+      return `${b.name} (${formatCount(p.cost)})`;
+    default:
+      return `${b.name} (${formatCount(b.rows)} rows)`;
+  }
+}
+
 /** The city's own parts of the panel: title, numbers, problems, height scale. */
 function renderCity(layout: CityLayout, notes: string[], highlight: (id: string | null) => void) {
   const { totals } = layout;
@@ -101,31 +123,42 @@ function renderCity(layout: CityLayout, notes: string[], highlight: (id: string 
   noteEl.textContent = notes.join(' ');
   noteEl.hidden = notes.length === 0;
 
-  // Problems, each one a button that points the city at it.
-  const all = layout.buildings
-    .flatMap((b) => b.problems.map((p) => ({ b, p })))
-    .sort((x, y) => y.p.cost - x.p.cost);
-  const problems = all.filter((x) => x.p.severity === 'major');
-  const minor = all.filter((x) => x.p.severity === 'minor');
-  $('problems-minor').textContent =
-    minor.length > 0
-      ? `Also unindexed, but too small to matter: ${minor.map((x) => `${x.b.name} (${formatCount(x.b.rows)} rows)`).join(', ')}.`
-      : '';
-  $('problems-section').hidden = all.length === 0;
-  const list = $('problems');
-  list.replaceChildren();
-  for (const { b, p } of problems) {
-    const li = el('li');
-    const button = el('button', 'problem', p.message);
-    const on = () => highlight(b.id);
-    const off = () => highlight(null);
-    button.addEventListener('pointerenter', on);
-    button.addEventListener('pointerleave', off);
-    button.addEventListener('focus', on);
-    button.addEventListener('blur', off);
-    li.append(button);
-    list.append(li);
+  // The health inspector: problems by kind, the big ones each a button that points the city at it, the small ones
+  // named in a line.
+  const all = layout.buildings.flatMap((b) => b.problems.map((p) => ({ b, p })));
+  const root = $('problems');
+  root.replaceChildren();
+  for (const kind of PROBLEM_KINDS) {
+    const these = all.filter((x) => x.p.kind === kind).sort((x, y) => y.p.cost - x.p.cost);
+    if (!these.length) continue;
+    const { title, minor: minorLine } = PROBLEM_GROUPS[kind];
+    const group = el('div', 'problem-group');
+    group.append(el('h3', undefined, title));
+    const list = el('ul');
+    for (const { b, p } of these.filter((x) => x.p.severity === 'major')) {
+      const li = el('li');
+      const button = el('button', 'problem', p.message);
+      const on = () => highlight(b.id);
+      const off = () => highlight(null);
+      button.addEventListener('pointerenter', on);
+      button.addEventListener('pointerleave', off);
+      button.addEventListener('focus', on);
+      button.addEventListener('blur', off);
+      li.append(button);
+      list.append(li);
+    }
+    if (list.childElementCount) group.append(list);
+    const minor = these.filter((x) => x.p.severity === 'minor');
+    if (minor.length) group.append(el('p', 'problems-minor', `${minorLine}: ${minor.map((x) => minorName(x.b, x.p)).join(', ')}.`));
+    root.append(group);
   }
+  const note = layout.healthChecked
+    ? all.length
+      ? ''
+      : 'Nothing to report: every foreign key has an index, every index is used, and no table is full of dead rows.'
+    : 'This catalog only shows foreign keys. Run the catalog query again to check index use, dead rows and ANALYZE too.';
+  $('problems-note').textContent = note;
+  $('problems-section').hidden = all.length === 0 && !note;
   renderRuler(layout);
 }
 
