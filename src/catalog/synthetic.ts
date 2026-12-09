@@ -85,5 +85,29 @@ export function syntheticCatalog(count: number, seed = 1): Catalog {
       });
     }
   }
-  return { version: 1, database: `synthetic_${count}`, generatedAt: 'synthetic', tables, foreignKeys };
+  // Health: some of every kind the inspector finds, so the city's drawings of them can be seen. From n, not r(), so
+  // adding them left every synthetic city where it was.
+  for (const [n, t] of tables.entries()) {
+    t.deadRows = n % 7 === 3 ? Math.round(t.rows * (n % 2 ? 0.6 : 0.3)) : Math.round(t.rows * 0.01);
+    t.lastVacuum = null;
+    t.analyzed = true;
+    if (n % 23 === 5 && t.bytes >= 1024 * 1024) {
+      t.analyzed = false;
+      t.rows = 0; // what Postgres reports for a table it has never counted
+    }
+    if (n % 11 === 7) t.indexes = t.indexes.filter((ix) => !ix.primary);
+    t.indexes = t.indexes.map((ix, k) => ({
+      ...ix,
+      bytes: Math.max(16384, Math.round(t.bytes * 0.2)),
+      scans: !ix.primary && (n + k) % 5 === 0 ? 0 : 100 + n,
+    }));
+  }
+  return {
+    version: 1,
+    database: `synthetic_${count}`,
+    generatedAt: 'synthetic',
+    statsSince: '2026-11-01T00:00:00Z',
+    tables,
+    foreignKeys,
+  };
 }

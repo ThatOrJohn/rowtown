@@ -44,6 +44,8 @@ import {
 } from './kit/paperkit-3d.js';
 import type { Hinge, PaperTextures } from './kit/paperkit-3d.js';
 import type { Building, CityLayout, Point } from '../../layout/types';
+import { healthMarks } from '../../layout/health';
+import type { HealthMarks } from '../../layout/health';
 import type { CameraSnapshot, CityView, StyleOptions, TripScene } from '../style';
 import { C } from './palette';
 import type { Trip, TripState } from '../../trips/trip';
@@ -579,7 +581,8 @@ class PapercraftView implements CityView {
       }
     }
 
-    this.addWallPieces(b, node.userData.front as THREE.Object3D);
+    const marks = healthMarks(b);
+    this.addWallPieces(b, node.userData.front as THREE.Object3D, marks);
 
     // Extended statistics: a surveyor's flag at the roof's front corner for each (the planner has measured how the
     // columns relate). Up to three, then the hover card says the rest.
@@ -614,19 +617,45 @@ class PapercraftView implements CityView {
     const start = this.planned.get(b.id) ?? RISE_START;
     this.raise(h, start);
     if (b.rls) this.addFence(b, start);
+    if (marks.deadRows) this.addDeadRows(b, marks.deadRows, start);
+    if (marks.unsurveyed) this.addSurveySign(b, start);
     this.stats.buildings = this.buildingHinge.size;
   }
 
   /**
    * Pieces stuck on the front wall (the lit one, facing the camera): one tissue-blue elevator shaft per secondary
-   * index, each car stopped at some floor; and a red safety stripe along the foot if a trigger guards the table.
+   * index, each car stopped at some floor (an unused index: a dusty shaft, no car, taped off); and a red safety stripe
+   * along the foot if a trigger guards the table. The door is the primary key; a table without one has it boarded up.
    * Separate cards, so the wall print stays shared.
    */
-  private addWallPieces(b: Building, front: THREE.Object3D) {
+  private addWallPieces(b: Building, front: THREE.Object3D, marks: HealthMarks) {
     const { floorHeight, lobbyHeight } = this.layout;
     const L = b.width;
-    // The door: the primary key gets you in.
-    if (b.hasPrimaryKey) {
+    if (marks.boarded) {
+      const dw = Math.min(0.9, L * 0.3);
+      const dh = lobbyHeight * 0.9;
+      const boards = this.proto(`boarded|${dw.toFixed(2)}`, () => {
+        const paint: Paint = (P) => {
+          P.fill(C.cream);
+          P.layer(rect(-dw / 2 + 0.08, 0, dw / 2 - 0.08, dh - 0.08), C.doorway, { depth: 0.3 });
+          // Two planks nailed across, raised a little off the doorway.
+          P.draw((g) => {
+            g.lineCap = 'butt';
+            for (const [y0, y1, c] of [[0.1, dh - 0.12, C.board], [dh - 0.1, 0.12, P2.shade(C.board, 0.12)]] as const) {
+              g.strokeStyle = c;
+              g.lineWidth = 0.13;
+              g.beginPath();
+              g.moveTo(-dw / 2 + 0.02, y0);
+              g.lineTo(dw / 2 - 0.02, y1);
+              g.stroke();
+            }
+          });
+        };
+        return makeCard(rect(-dw / 2, 0, dw / 2, dh), { paper: this.paper, paint, seed: 521, thickness: 0.03, edgeWidth: 0.02, pxPerUnit: Math.max(32, this.prints.pxPerUnit), back: false });
+      });
+      boards.position.set(L / 2, 0.02, 0.05);
+      front.add(boards);
+    } else if (b.hasPrimaryKey) {
       const dw = Math.min(0.9, L * 0.3);
       const dh = lobbyHeight * 0.9;
       const door = this.proto(`door|${dw.toFixed(2)}`, () => {
@@ -643,8 +672,15 @@ class PapercraftView implements CityView {
     const sw = 0.34; // one width, so shafts share prints
     const r = P2.rng(Math.floor(b.seed * 1e5) + 17);
     // Slots from the outside in: left edge, right edge, then nearer the door.
-    for (const f of [0.1, 0.9, 0.24, 0.76].slice(0, n)) {
+    // The idle ones take the first slots, so they're the shafts at the building's edges.
+    [0.1, 0.9, 0.24, 0.76].slice(0, n).forEach((f, k) => {
       const car = Math.floor(r() * Math.min(b.floors, 6));
+      if (k < marks.idleElevators) {
+        const idle = this.idleShaft(b.floors, b.height);
+        idle.position.set(L * f, 0.04, 0.06);
+        front.add(idle);
+        return;
+      }
       const shaft = this.proto(`shaft|${b.floors}|${car}`, () => {
         const hh = b.height - 0.08;
         const pts = rect(-sw / 2, 0, sw / 2, hh);
@@ -658,7 +694,7 @@ class PapercraftView implements CityView {
       });
       shaft.position.set(L * f, 0.04, 0.06);
       front.add(shaft);
-    }
+    });
     if (b.triggers > 0) {
       const stripe = this.proto(`stripe|${printLength(L)}`, () => {
         const P0 = printLength(L);
@@ -683,6 +719,127 @@ class PapercraftView implements CityView {
       stripe.position.set(0, 0.02, 0.05);
       front.add(stripe);
     }
+  }
+
+  /**
+   * An elevator out of service (an index nobody uses): the shaft's tissue gone dark and dusty, no light or car in it, and caution
+   * tape across the lobby. Same width as a working shaft.
+   */
+  private idleShaft(floors: number, height: number): THREE.Object3D {
+    const sw = 0.34;
+    const { lobbyHeight } = this.layout;
+    return this.proto(`shaft-idle|${floors}`, () => {
+      const hh = height - 0.08;
+      const paint: Paint = (P) => {
+        P.fill('#4b4743');
+        P.layer(rect(-sw / 2 + 0.05, 0.03, sw / 2 - 0.05, hh - 0.03), C.dusty, { depth: 0.3 });
+        P.draw((g) => {
+          // Caution tape: two crossed yellow strips with black dashes, over the lobby.
+          for (const [y0, y1] of [[lobbyHeight * 0.25, lobbyHeight * 0.85], [lobbyHeight * 0.85, lobbyHeight * 0.25]]) {
+            g.lineCap = 'butt';
+            g.strokeStyle = C.tape;
+            g.lineWidth = 0.12;
+            g.beginPath();
+            g.moveTo(-sw / 2 - 0.02, y0);
+            g.lineTo(sw / 2 + 0.02, y1);
+            g.stroke();
+            g.strokeStyle = C.ink;
+            g.lineWidth = 0.05;
+            g.setLineDash([0.04, 0.05]);
+            g.stroke();
+            g.setLineDash([]);
+          }
+        });
+      };
+      return makeCard(rect(-sw / 2, 0, sw / 2, hh), { paper: this.paper, paint, seed: 501, thickness: 0.03, edgeWidth: 0.03, pxPerUnit: Math.max(32, this.prints.pxPerUnit), back: false });
+    });
+  }
+
+  /**
+   * Dead rows: a heap of grey rubbish bags in the yard by the east wall, waiting for VACUUM to haul them away. Three
+   * bags for a minor heap, five for a major one, stacked.
+   */
+  private addDeadRows(b: Building, size: 'major' | 'minor', start: number) {
+    const bag = (k: number) =>
+      this.proto(`bag|${k % 2}`, () =>
+        prismFold(P2.shape.ngon(7, 0.4), {
+          h: 0.42,
+          roof: 'pyramid',
+          roofH: 0.3,
+          center: true,
+          paper: this.paper,
+          seed: 720 + (k % 2),
+          thickness: 0.02,
+          edgeWidth: 0.012,
+          print: { pxPerUnit: Math.max(48, this.prints.pxPerUnit), effects: 1 },
+          paints: { wall: this.bagPaint(k % 2), roof: this.bagPaint(k % 2) },
+        }),
+      );
+    // Bottom row, then one on top: [x, z, y] about the heap's centre.
+    const spots: [number, number, number][] = [[0, 0, 0], [0.15, 0.75, 0], [0.6, 0.35, 0], [-0.1, -0.75, 0], [0.3, 0.35, 0.45]];
+    const heap = new THREE.Group();
+    spots.slice(0, size === 'major' ? 5 : 3).forEach(([x, z, y], k) => {
+      const piece = bag(k);
+      piece.position.set(x, y, z);
+      piece.rotation.y = k * 1.3;
+      heap.add(piece);
+    });
+    heap.traverse((o) => (o.castShadow = true));
+    const at = new THREE.Vector3(b.center.x + b.width / 2 + 0.6, 0.03, b.center.z + b.depth * 0.1);
+    const h = hinge(heap, { at, yaw: Math.PI / 2, open: 0, size: 0.15 });
+    this.scene.add(h.group);
+    this.raise(h, start + 0.45);
+  }
+
+  /**
+   * Never analyzed: a surveyor's board on two legs in front of the building, with a question mark: nobody has counted
+   * its rows, so the building stands with none.
+   */
+  private addSurveySign(b: Building, start: number) {
+    const sign = this.proto('survey', () => {
+      const W = 0.9;
+      const H = 1.25;
+      const paint: Paint = (P) => {
+        P.fill(C.ink);
+        P.layer(rect(-W / 2 + 0.05, 0.5, W / 2 - 0.05, H - 0.05), C.signboard, { depth: 0.3 });
+        P.draw((g) => {
+          // The question mark, drawn rather than typeset so it prints the same everywhere.
+          g.strokeStyle = C.red;
+          g.lineWidth = 0.1;
+          g.lineCap = 'round';
+          g.beginPath();
+          g.arc(0, 1.0, 0.13, Math.PI, -Math.PI / 3, true); // y is up: over the top, clockwise
+          g.lineTo(0, 0.78);
+          g.stroke();
+          g.fillStyle = C.red;
+          g.beginPath();
+          g.arc(0, 0.64, 0.06, 0, Math.PI * 2);
+          g.fill();
+        });
+      };
+      // The board and its two legs, one cut card.
+      const pts: Pt[] = [
+        [-W / 2 + 0.1, 0], [-W / 2 + 0.18, 0], [-W / 2 + 0.18, 0.5], [W / 2 - 0.18, 0.5], [W / 2 - 0.18, 0],
+        [W / 2 - 0.1, 0], [W / 2 - 0.1, 0.5], [W / 2, 0.5], [W / 2, H], [-W / 2, H], [-W / 2, 0.5], [-W / 2 + 0.1, 0.5],
+      ];
+      const card = makeCard(pts, { paper: this.paper, paint, seed: 540, thickness: 0.04, edgeWidth: 0.03, pxPerUnit: 48, back: 'mirror' });
+      card.castShadow = true;
+      card.scale.setScalar(1.5);
+      return card;
+    });
+    const at = new THREE.Vector3(b.center.x + b.width * 0.32, 0.03, b.center.z + b.depth / 2 + 0.75);
+    const h = hinge(sign, { at, yaw: 0.3, open: 0, size: 0.15 }); // turned a little toward the camera
+    this.scene.add(h.group);
+    this.raise(h, start + 0.4);
+  }
+
+  /** A rubbish bag's print: grey-green plastic with a sheen and a crease. */
+  private bagPaint(variant: number): Paint {
+    const base = variant ? C.bag : P2.shade(C.bag, -0.1);
+    return (P) => {
+      P.gradient(P2.shade(base, 0.15), P2.shade(base, -0.2), 0.3);
+      P.felt(0.35);
+    };
   }
 
   /** Material tints for a lead colour: the walls' (from the neutral print to the colour) and the roof's (paler). */

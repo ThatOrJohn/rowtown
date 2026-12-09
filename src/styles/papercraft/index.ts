@@ -30,6 +30,22 @@ export const papercraft: Style = {
     rls: { label: 'Fence: row-level security', color: 'repeating-linear-gradient(90deg, #fffaf0 0 2px, #cfc8ba 2px 4px)' },
     trigger: { label: 'Red stripe at the door: trigger', color: `repeating-linear-gradient(120deg, ${C.red} 0 3px, ${C.cream} 3px 6px)` },
     toast: { label: 'Basement hatch: TOAST storage', color: C.hatch },
+    unusedIndex: {
+      label: 'Dark elevator, taped off: an index nobody uses, still updated on every write',
+      color: `linear-gradient(45deg, transparent 40%, ${C.tape} 40% 60%, transparent 60%), linear-gradient(90deg, #4b4743 0 2px, ${C.dusty} 2px calc(100% - 2px), #4b4743 0)`,
+    },
+    deadRows: {
+      label: 'Heap of rubbish bags: dead rows waiting for VACUUM',
+      color: `radial-gradient(circle at 30% 65%, ${C.bag} 0 28%, transparent 30%), radial-gradient(circle at 70% 60%, ${C.bag} 0 26%, transparent 28%), radial-gradient(circle at 50% 30%, ${C.bag} 0 24%, transparent 26%)`,
+    },
+    noPrimaryKey: {
+      label: 'Boarded-up door: no primary key',
+      color: `linear-gradient(30deg, transparent 40%, ${C.board} 40% 60%, transparent 60%), linear-gradient(-30deg, transparent 40%, ${C.board} 40% 60%, transparent 60%), ${C.doorway}`,
+    },
+    neverAnalyzed: {
+      label: 'Board with a question mark: never analyzed, so nobody knows how many rows it holds',
+      color: `radial-gradient(circle at 50% 78%, ${C.red} 0 12%, transparent 13%), radial-gradient(circle at 50% 38%, transparent 0 16%, ${C.red} 17% 30%, transparent 31%), ${C.signboard}`,
+    },
   },
   load: () => import('./view').then((m) => m.mount),
 };

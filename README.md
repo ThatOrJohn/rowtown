@@ -67,7 +67,8 @@ VACUUM. "Rebuild the town" undoes every change.
 The **health inspector** in the panel lists what a city needs, each problem a button that points at its building:
 dirt roads (foreign keys with no index), unused indexes (never scanned since statistics were reset, and not
 enforcing anything), tables full of dead rows, tables with no primary key, and tables never analyzed. Small cases
-are named in one line under each heading. A catalog from before these checks gets the dirt roads only, and a note to
+are named in one line under each heading. The city draws them too (`healthMarks` in `layout/health.ts` says what
+each building shows): taped-off elevators, heaps of dead rows, boarded doors, question-mark boards. A catalog from before these checks gets the dirt roads only, and a note to
 run the query again. The demo town's index use is left out: counts from its seed say nothing.
 
 Once the town runs live, the **puzzles** open up. Each level is a delivery, a query you may not change, with a goal:
@@ -160,7 +161,8 @@ Pick a style in the panel, or with `?style=plan`; the last one picked is remembe
   state: routes, crates, scans, depots; tags come from `trips/tags.ts`, the same in every style), `viewpoint` (where
   it's looking, so a redraw after a change keeps your view) and `dispose`
 - a legend: its own words and swatch for each fact a city shows (table, road, dirt road, index, extended
-  statistics, row-level security, trigger, TOAST). The type makes every style cover every fact, so switching styles never hides one
+  statistics, row-level security, trigger, TOAST, and the health inspector's unused index, dead rows, no primary key
+  and never analyzed). The type makes every style cover every fact, so switching styles never hides one
 - a one-line hint on how to move around
 
 Shared pieces live in `src/styles/shared/` (the building and district labels, the panel inset). Page colours follow
@@ -198,8 +200,10 @@ a style.
   Tables can be edited too (ALTER TABLE: columns and keys), and the city follows.*
   Next: levels about designing tables, not only indexing them.
 - **M5 Health inspector.** Unindexed foreign keys, unused indexes, dead rows, missing primary keys and tables never
-  analyzed, listed in the panel and marked on the buildings' signs. *Done.* Next: draw each kind in the city itself
-  (an idle elevator, a heap of dead rows), in both styles.
+  analyzed, listed in the panel, marked on the buildings' signs, and drawn in the city in both styles: a dark elevator
+  taped off for an unused index, a heap of rubbish bags for dead rows, a boarded-up door for a missing primary key,
+  and a surveyor's board with a question mark for a table never analyzed. *Done.* Open with `?tables=40` to see every
+  kind on a synthetic city.
 - **Later, maybe:**
   - Time-lapse of migration history
   - Live traffic from `pg_stat_statements`

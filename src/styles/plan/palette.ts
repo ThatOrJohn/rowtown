@@ -20,6 +20,11 @@ export const C = {
   /** Trips: the plan's routes, crates, misestimated crates, scans. */
   route: '#5b6f93',
   flag: '#4f9a62',
+  /** Health: an unused index, a boarded door's planks, dead rows' bags. */
+  idle: '#d6d2ca',
+  board: '#c58f4f',
+  doorway: '#f6f1e6',
+  bag: '#7d8574',
   crate: '#e8a33c',
   miss: '#d9573f',
   scan: '#f2c94c',

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogIndex, CatalogTable } from '../catalog/types';
-import { healthProblems, shortDate } from './health';
+import { healthMarks, healthProblems, shortDate } from './health';
 
 const pk: CatalogIndex = { name: 't_pkey', columns: ['id'], unique: true, primary: true, expression: false, partial: false, scans: 0, bytes: 50e6 };
 const table = (over: Partial<CatalogTable> = {}): CatalogTable => ({
@@ -53,5 +53,15 @@ describe('the health inspector', () => {
     expect(shortDate('2026-11-02T10:22:33.12+00:00')).toBe('Nov 2, 2026');
     expect(shortDate('not a date')).toBe(null);
     expect(shortDate(null)).toBe(null);
+  });
+
+  it('turns problems into what the city draws', () => {
+    const marks = (t: CatalogTable) => healthMarks({ problems: healthProblems(t), elevators: t.indexes.filter((i) => !i.primary).length });
+    expect(marks(table())).toEqual({ idleElevators: 0, deadRows: null, boarded: false, unsurveyed: false });
+    const sick = table({
+      indexes: [idx({ scans: 0, bytes: 24e6 }), idx({ name: 'b', scans: 0, bytes: 200_000 }), idx({ name: 'c', scans: 9, bytes: 1e6 })],
+      rows: 0, deadRows: 5_000, analyzed: false,
+    });
+    expect(marks(sick)).toEqual({ idleElevators: 2, deadRows: 'minor', boarded: true, unsurveyed: true });
   });
 });

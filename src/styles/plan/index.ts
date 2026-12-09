@@ -41,6 +41,22 @@ export const plan: Style = {
       label: 'Square with a cross: TOAST storage (an opening to the basement)',
       color: `linear-gradient(45deg, transparent 46%, ${C.ink} 46% 54%, transparent 54%), linear-gradient(-45deg, transparent 46%, ${C.ink} 46% 54%, transparent 54%), #fff`,
     },
+    unusedIndex: {
+      label: 'Grey square struck through: an index nobody uses, still updated on every write',
+      color: `linear-gradient(-45deg, transparent 45%, ${C.ink} 45% 55%, transparent 55%), ${C.idle}`,
+    },
+    deadRows: {
+      label: 'Cluster of grey dots by the east side: dead rows waiting for VACUUM',
+      color: `radial-gradient(circle at 30% 65%, ${C.bag} 0 26%, transparent 28%), radial-gradient(circle at 70% 60%, ${C.bag} 0 24%, transparent 26%), radial-gradient(circle at 50% 28%, ${C.bag} 0 22%, transparent 24%)`,
+    },
+    noPrimaryKey: {
+      label: 'Boarded doorway at the front-left corner: no primary key',
+      color: `linear-gradient(35deg, transparent 40%, ${C.board} 40% 60%, transparent 60%), linear-gradient(-35deg, transparent 40%, ${C.board} 40% 60%, transparent 60%), ${C.doorway}`,
+    },
+    neverAnalyzed: {
+      label: 'Question mark at the front: never analyzed, so nobody knows how many rows it holds',
+      color: `radial-gradient(circle at 50% 78%, ${C.red} 0 12%, transparent 13%), radial-gradient(circle at 50% 38%, transparent 0 16%, ${C.red} 17% 30%, transparent 31%), #fff`,
+    },
   },
   load: () => import('./view').then((m) => m.mount),
 };

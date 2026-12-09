@@ -29,5 +29,11 @@ export const C = {
   /** Extended statistics: a surveyor's flag. */
   flag: '#4f9a62',
   crate: '#e8a33c',
+  /** Health: an idle elevator's dusty tissue and its tape, a boarded door, dead rows' bags, a surveyor's board. */
+  dusty: '#857f76',
+  tape: '#f0c43a',
+  board: '#b98a55',
+  bag: '#6f7d6a',
+  signboard: '#f7f1e3',
   ink: '#33241a',
 };

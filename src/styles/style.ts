@@ -27,9 +27,15 @@ export interface LegendSwatch {
 }
 
 /** The facts a city shows, the same in every style. */
-export type Meaning = 'table' | 'road' | 'dirtRoad' | 'index' | 'statistics' | 'rls' | 'trigger' | 'toast';
+export type Meaning =
+  | 'table' | 'road' | 'dirtRoad' | 'index' | 'statistics' | 'rls' | 'trigger' | 'toast'
+  // The health inspector's findings (layout/health.ts), beyond the dirt roads.
+  | 'unusedIndex' | 'deadRows' | 'noPrimaryKey' | 'neverAnalyzed';
 
-export const MEANINGS: Meaning[] = ['table', 'road', 'dirtRoad', 'index', 'statistics', 'rls', 'trigger', 'toast'];
+export const MEANINGS: Meaning[] = [
+  'table', 'road', 'dirtRoad', 'index', 'statistics', 'rls', 'trigger', 'toast',
+  'unusedIndex', 'deadRows', 'noPrimaryKey', 'neverAnalyzed',
+];
 
 export interface CityView {
   /** The building id under a viewport point, or null. */

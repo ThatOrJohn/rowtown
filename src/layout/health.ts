@@ -3,7 +3,7 @@
 // an older catalog without them gets no verdict rather than a wrong one.
 
 import type { CatalogTable } from '../catalog/types';
-import type { Problem } from './types';
+import type { Building, Problem } from './types';
 import { formatBytes, formatCount } from './scale';
 
 /** Below this an index is too small to be worth a word, however idle. */
@@ -87,4 +87,27 @@ export function healthProblems(t: CatalogTable, statsSince?: string | null): Pro
     });
   }
   return out;
+}
+
+/** What a style draws for a building's health problems (the dirt roads are drawn from the roads). */
+export interface HealthMarks {
+  /** Elevators out of service: one per unused index, at most the building's elevators. */
+  idleElevators: number;
+  /** A heap of dead rows by the building, and how big. */
+  deadRows: 'major' | 'minor' | null;
+  /** No primary key: the door is boarded up. */
+  boarded: boolean;
+  /** Never analyzed: a surveyor's sign asks how many rows it holds. */
+  unsurveyed: boolean;
+}
+
+export function healthMarks(b: Pick<Building, 'problems' | 'elevators'>): HealthMarks {
+  const of = (kind: Problem['kind']) => b.problems.filter((p) => p.kind === kind);
+  const dead = of('dead-rows')[0];
+  return {
+    idleElevators: Math.min(b.elevators, of('unused-index').length),
+    deadRows: dead ? dead.severity : null,
+    boarded: of('no-primary-key').length > 0,
+    unsurveyed: of('never-analyzed').length > 0,
+  };
 }

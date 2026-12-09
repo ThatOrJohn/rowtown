@@ -8,6 +8,7 @@
 // No three.js: the style interface asks only for pick, highlight, swatches and dispose.
 
 import type { Building, CityLayout, Point, Road } from '../../layout/types';
+import { healthMarks } from '../../layout/health';
 import { LabelLayer, insetLeft } from '../shared/labels';
 import type { Project } from '../shared/labels';
 import type { CameraSnapshot, CityView, StyleOptions, TripScene } from '../style';
@@ -169,11 +170,16 @@ class PlanView implements CityView {
         svg('rect', { x: x0 - m, y: z0 - m, width: b.width + 2 * m, height: b.depth + 2 * m, fill: 'none', ...ink, 'stroke-dasharray': '4 3' }, g);
       }
       svg('rect', { x: x0, y: z0, width: b.width, height: b.depth, fill: mix(C.low, C.high, b.height / maxH), ...ink }, g);
-      // Indexes: small squares along the north edge, inside.
+      // Indexes: small squares along the north edge, inside. An unused one is grey and struck through, first in line.
+      const marks = healthMarks(b);
       const n = Math.min(6, b.elevators);
       const q = 0.42;
       for (let k = 0; k < n; k++) {
-        svg('rect', { x: x0 + 0.25 + k * (q + 0.18), y: z0 + 0.25, width: q, height: q, fill: C.index, ...ink }, g);
+        const x = x0 + 0.25 + k * (q + 0.18);
+        const y = z0 + 0.25;
+        const idle = k < marks.idleElevators;
+        svg('rect', { x, y, width: q, height: q, fill: idle ? C.idle : C.index, ...ink }, g);
+        if (idle) svg('path', { d: `M${x},${y + q} L${x + q},${y}`, ...ink, fill: 'none' }, g);
       }
       if (n < b.elevators) {
         const t = svg('text', { x: x0 + 0.3 + n * (q + 0.18), y: z0 + 0.62, 'font-size': 0.45, fill: '#fff', 'font-weight': 700 }, g);
@@ -194,6 +200,35 @@ class PlanView implements CityView {
         const hz = z0 + 0.2;
         svg('rect', { x: hx, y: hz, width: 0.9, height: 0.9, fill: '#fff', ...ink }, g);
         svg('path', { d: `M${hx},${hz} l0.9,0.9 M${hx + 0.9},${hz} l-0.9,0.9`, ...ink, fill: 'none' }, g);
+      }
+      // No primary key: a boarded-up doorway inside the south (front) edge, west end, clear of the driveways and above
+      // a trigger's band.
+      if (marks.boarded) {
+        const w = 0.8;
+        const h = 0.6;
+        const dx = x0 + 0.3;
+        const dz = z1 - (b.triggers > 0 ? 0.48 : 0.1) - h;
+        svg('rect', { x: dx, y: dz, width: w, height: h, fill: C.doorway, ...ink }, g);
+        for (const [a, c] of [[dz + 0.1, dz + h - 0.1], [dz + h - 0.1, dz + 0.1]]) {
+          svg('line', { x1: dx + 0.04, y1: a, x2: dx + w - 0.04, y2: c, stroke: C.board, 'stroke-width': 0.16, 'stroke-linecap': 'butt' }, g);
+        }
+      }
+      // Dead rows: a heap of bags in the yard by the east wall.
+      if (marks.deadRows) {
+        const hx = x1 + 0.65;
+        const hz = b.center.z + b.depth * 0.15;
+        const bags: [number, number][] = [[0, 0], [0.42, 0.3], [-0.05, 0.55], [0.45, -0.32], [-0.1, -0.45], [0.05, 0.98], [0.5, 0.78]];
+        for (const [dx, dz] of bags.slice(0, marks.deadRows === 'major' ? 7 : 3)) {
+          svg('circle', { cx: hx + dx * 0.9, cy: hz + dz * 0.9, r: 0.26, fill: C.bag, ...ink }, g);
+        }
+      }
+      // Never analyzed: a question mark on a board in front, south-east (nobody has counted its rows).
+      if (marks.unsurveyed) {
+        const sx = b.center.x + b.width * 0.32;
+        const sz = z1 + 0.9;
+        svg('circle', { cx: sx, cy: sz, r: 0.5, fill: '#fff', ...ink }, g);
+        const t = svg('text', { x: sx, y: sz + 0.25, 'font-size': 0.75, 'font-weight': 700, 'text-anchor': 'middle', fill: C.red }, g);
+        t.textContent = '?';
       }
       // A self-reference: a ring road at the lot's south-west corner.
       if (b.selfReferences > 0) {
