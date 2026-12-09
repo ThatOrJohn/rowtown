@@ -4,7 +4,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import catalogSql from '../../sql/catalog.sql?raw';
 import type { Reply, Request } from './protocol';
-import { catalog, exists, explain, isSeeded, run, seed } from './town';
+import { answerHash, catalog, exists, explain, isSeeded, run, seed } from './town';
 
 const DATA_DIR = 'idb://rowtown-demo-town';
 let db: PGlite | null = null;
@@ -45,6 +45,8 @@ async function handle(m: Request): Promise<unknown> {
     }
     case 'exists':
       return exists(await open(), m.sql);
+    case 'answer':
+      return answerHash(await open(), m.sql);
     case 'catalog':
       return catalog(await open(), catalogSql);
   }

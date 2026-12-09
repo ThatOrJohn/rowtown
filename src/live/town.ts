@@ -7,7 +7,7 @@
 import type { PGlite } from '@electric-sql/pglite';
 import type { Catalog } from '../catalog/types';
 import { SCHEMA, SEED_STEPS, SEED_VERSION } from '../demo/seed';
-import { stripComments } from './sql';
+import { answerHashSql, stripComments } from './sql';
 
 const MARK = `rowtown-seed:${SEED_VERSION}`;
 
@@ -65,6 +65,17 @@ export async function run(db: PGlite, sql: string): Promise<void> {
 /** Does this query return any row? (A fix's check: is the index there?) */
 export async function exists(db: PGlite, sql: string): Promise<boolean> {
   return (await db.query(sql)).rows.length > 0;
+}
+
+/** A hash of a query's rows (a puzzle's check that the delivery still arrived). Read-only, rolled back. */
+export async function answerHash(db: PGlite, sql: string): Promise<string> {
+  await db.exec('BEGIN');
+  try {
+    const { rows } = await db.query<{ hash: string }>(answerHashSql(sql));
+    return rows[0].hash;
+  } finally {
+    await db.exec('ROLLBACK');
+  }
 }
 
 /** The town's catalog now, from the same query a real database runs (sql/catalog.sql). */

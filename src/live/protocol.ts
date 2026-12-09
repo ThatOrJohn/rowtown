@@ -8,6 +8,7 @@ export type Request =
   | { id: number; op: 'explain'; sql: string }
   | { id: number; op: 'run'; sql: string }
   | { id: number; op: 'exists'; sql: string }
+  | { id: number; op: 'answer'; sql: string }
   | { id: number; op: 'catalog' };
 
 export type Reply =

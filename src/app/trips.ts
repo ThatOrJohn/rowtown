@@ -9,6 +9,8 @@ import type { CityView, TripScene } from '../styles/style';
 import { DEMO_QUERIES } from '../trips/demo-queries';
 import { buildTrip, compareWork, tripState, tripWork } from '../trips/trip';
 import type { Trip, TripWork } from '../trips/trip';
+import { judge } from '../puzzles/puzzles';
+import { mountPuzzles } from './puzzles';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -107,7 +109,7 @@ export function mountTrips({ reducedMotion, onDemoCatalog }: TripsOptions): Trip
     scene = null;
     trip = null;
     player.hidden = true;
-    for (const b of document.querySelectorAll('.trip-list button[aria-pressed]')) b.setAttribute('aria-pressed', 'false');
+    for (const b of document.querySelectorAll('.trip-list button[aria-pressed], .puzzle-list button[aria-pressed]')) b.setAttribute('aria-pressed', 'false');
   };
 
   /**
@@ -203,6 +205,7 @@ export function mountTrips({ reducedMotion, onDemoCatalog }: TripsOptions): Trip
       ...DEMO_QUERIES.map((q) => (q.fix ? live.exists(q.fix.check) : Promise.resolve(false))),
     ]);
     DEMO_QUERIES.forEach((q, i) => fixed.set(q.id, states[i] as boolean));
+    puzzles.townChanged();
     onDemoCatalog(catalog as Catalog);
   };
 
@@ -226,20 +229,44 @@ export function mountTrips({ reducedMotion, onDemoCatalog }: TripsOptions): Trip
   $('live-start').addEventListener('click', () => goLive());
   $('live-reset').addEventListener('click', () => goLive(true));
 
-  /** Run a query on the live town and play it. Errors are Postgres's own words, shown under the switch. */
-  const playLive = async (sql: string, name: string, button?: HTMLElement, run?: RunTag) => {
+  /**
+   * Run a query on the live town and play it; returns the trip, or null if it didn't run. Errors are Postgres's own
+   * words, shown under the switch.
+   */
+  const playLive = async (sql: string, name: string, button?: HTMLElement, run?: RunTag): Promise<Trip | null> => {
     button?.setAttribute('aria-busy', 'true');
     sayLive(null);
     try {
       const plan = await live.explain(sql);
       const failed = play(plan, name, button, run);
       if (failed) sayLive(failed);
+      return failed ? null : trip;
     } catch (e) {
       sayLive(e instanceof Error ? e.message : String(e));
+      return null;
     } finally {
       button?.removeAttribute('aria-busy');
     }
   };
+
+  // Puzzle levels: the delivery runs live, and is judged on what it did and whether it still brought the same rows.
+  const puzzles = mountPuzzles({
+    async attempt(p, button) {
+      const ran = await playLive(p.sql, p.title, button);
+      if (!ran) return null;
+      try {
+        return judge(p, ran, await live.answer(p.sql));
+      } catch (e) {
+        sayLive(e instanceof Error ? e.message : String(e));
+        return null;
+      }
+    },
+    draft(sql) {
+      sqlText.value = sql;
+      sqlText.focus();
+      sqlText.scrollIntoView({ block: 'nearest', behavior: reducedMotion ? 'auto' : 'smooth' });
+    },
+  });
 
   // The demo town's queries: each with its story, and its fix when there is one. Recorded plans until the town
   // runs live; then each runs for real, and a fix is applied to (or taken from) the town before it runs again.
@@ -247,6 +274,7 @@ export function mountTrips({ reducedMotion, onDemoCatalog }: TripsOptions): Trip
     const list = $('trip-list');
     list.replaceChildren();
     showLive();
+    puzzles.render(demoShowing, liveState === 'on');
     if (!demoShowing) {
       list.append(el('li', 'trip-empty', 'Play a query plan from this database to see it travel the city.'));
       return;

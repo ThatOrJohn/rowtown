@@ -9,10 +9,14 @@ shortcut.
 
 It's meant to be fun to look at first, then useful, then a good way to learn how Postgres actually works.
 
-> Status: M0 (static city), M1 (style option: papercraft and plan), M2 (your database) and M3 (trips) are working.
-> The rest of this README is the plan.
+> Status: early, and moving. The city, two art styles, opening your own database, query trips, a live demo town and
+> the first puzzle levels all work. See the [roadmap](#roadmap) for what's next.
+
+Everything runs in the browser. There's no server, and nothing you open in Rowtown leaves your machine.
 
 ## Running it
+
+You need Node 22.18 or later (the catalog script runs TypeScript directly).
 
 ```sh
 npm install
@@ -43,6 +47,12 @@ adds an elevator, and can pave a dirt road) before the query runs again, and you
 a trip (always rolled back), anything else (CREATE INDEX, CREATE STATISTICS, ANALYZE) changes the town and the city
 is redrawn from it. "Rebuild the town" undoes every change.
 
+Once the town runs live, the **puzzles** open up. Each level is a delivery, a query you may not change, with a goal:
+visit fewer than so many floors (rows read), or get the planner's guess at a table close to the truth. You change the
+town with your own SQL until "Try the delivery" meets the goal. The delivery has to bring back the same rows as
+before, so emptying a table doesn't count. Each level has hints and one answer behind a fold. The four levels so far
+teach paving a dirt road (indexing a foreign key), a two-column index, a partial index and extended statistics.
+
 Code map:
 
 - `src/demo/seed.ts`: the demo town's schema and seed, from Plan Yard
@@ -63,8 +73,10 @@ Code map:
 - `src/live/`: the demo town's live Postgres. `town.ts` seeds it, plays a query under EXPLAIN ANALYZE inside a
   rolled-back transaction, runs changes and reads the catalog back; `worker.ts` runs that off the main thread;
   `client.ts` is the page's handle
-- `src/app/`: panel, legend, hover card, the importer, and the trip list and player; they read the layout and
-  trips, never the style's internals
+- `src/puzzles/`: the puzzle levels (query, goal, answer hash, hints, one solution) and judging a run against its
+  goal. Pure; the live tests check that every level starts unsolved and that its solution solves it
+- `src/app/`: panel, legend, hover card, the importer, the trip list and player, and the puzzle levels; they read
+  the layout and trips, never the style's internals
 
 ## The metaphor
 
@@ -150,8 +162,9 @@ a style.
 - **M4 Learning mode.** Edit tables, add indexes and statistics, and watch the city and the routes change.
   *Started: fixes and your own SQL change the live town, the city redraws from it where you were looking
   (extended statistics show as surveyor's flags), and a run after a fix is compared with the run before: time, rows
-  read, and how far off the planner's worst guess was.*
-  Puzzle levels: "get this delivery under N floors visited."
+  read, and how far off the planner's worst guess was. Four puzzle levels ("get this delivery under N floors
+  visited", "get the planner's guess within 2×"), judged live.*
+  Next: more levels (covering indexes, sorts an index removes, join order), and editing tables, not only indexes.
 - **Later, maybe:**
   - Health inspector: unindexed foreign keys, unused indexes, bloat, shown as city problems
   - Time-lapse of migration history
@@ -169,6 +182,8 @@ a style.
 
 ## Carried over from Plan Yard
 
+Rowtown grew out of Plan Yard, an earlier project that acted out query plans for a live demo. From it:
+
 - The PGlite seed for the demo town and its planted traps
 - The `EXPLAIN` plan parser and choreographer, plus recorded plan fixtures for four queries
 - The papercraft rendering approach and its fold transitions
@@ -183,4 +198,5 @@ Not carried over: the phone/projector pairing, Realtime and the Worker deploy. T
 
 ## License
 
-TBD.
+[MIT](LICENSE). The papercraft kit in `src/styles/papercraft/kit/` is vendored under its own MIT license (see the
+`LICENSE` file in that folder).

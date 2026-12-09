@@ -45,5 +45,7 @@ export class LiveTown {
   /** Statements that change the town, committed. */
   run = (sql: string) => this.call<null>('run', sql);
   exists = (sql: string) => this.call<boolean>('exists', sql);
+  /** A hash of a query's rows, sorted: did the delivery still arrive? */
+  answer = (sql: string) => this.call<string>('answer', sql);
   catalog = () => this.call<Catalog>('catalog');
 }

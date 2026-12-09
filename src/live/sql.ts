@@ -10,3 +10,9 @@ export function stripComments(sql: string) {
   return sql.replace(/--[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
 }
 
+
+/** SQL that hashes a query's rows, in a fixed order, so a level can tell the delivery still arrived. */
+export function answerHashSql(sql: string): string {
+  const q = sql.trim().replace(/;\s*$/, '');
+  return `SELECT md5(coalesce(string_agg(r::text, '|' ORDER BY r::text), '')) AS hash FROM (${q}) r`;
+}

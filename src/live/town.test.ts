@@ -5,7 +5,8 @@ import { layoutCity } from '../layout/layout';
 import { DEMO_QUERIES } from '../trips/demo-queries';
 import { buildTrip } from '../trips/trip';
 import { isPlayable } from './sql';
-import { catalog, exists, explain, isSeeded, run, seed } from './town';
+import { answerHash, catalog, exists, explain, isSeeded, run, seed } from './town';
+import { judge, PUZZLES } from '../puzzles/puzzles';
 
 import catalogSql from '../../sql/catalog.sql?raw';
 import { demoTown } from '../catalog/demo-town';
@@ -67,6 +68,27 @@ describe.skipIf(!import.meta.env.LIVE)('the live demo town', () => {
     const shipments = (await catalog(db, catalogSql)).tables.find((t) => t.name === 'shipments')!;
     expect(shipments.statistics![0].expressions).toEqual(['(delivered_at - shipped_at)']);
     await run(db, q4.fix!.undo);
+  }, 60_000);
+
+  it('starts every puzzle unsolved, and its answer solves it with the same delivery', async () => {
+    const city = layoutCity(await catalog(db, catalogSql));
+    const attempt = async (p: (typeof PUZZLES)[number]) =>
+      judge(p, buildTrip(await explain(db, p.sql), city), await answerHash(db, p.sql));
+    // In order: a level may build on the one before (the partial index follows the two-column one).
+    for (const p of PUZZLES) {
+      expect(await answerHash(db, p.sql), p.id).toBe(p.answer);
+      if (p.id !== 'tortoise-partial') expect((await attempt(p)).solved, `${p.id} before`).toBe(false);
+      await run(db, p.solution);
+      expect((await attempt(p)).solved, `${p.id} after`).toBe(true);
+    }
+    // The first Tortoise answer alone doesn't reach the second goal.
+    await run(db, 'DROP INDEX shipments_carrier_shipped_at_idx1');
+    expect((await attempt(PUZZLES.find((p) => p.id === 'tortoise-partial')!)).solved).toBe(false);
+    // Changing the data is no solution: hand supplier 42's products to someone else, and the delivery is wrong.
+    await run(db, 'CREATE TABLE p42 AS SELECT id FROM products WHERE supplier_id = 42; UPDATE products SET supplier_id = 43 WHERE id IN (SELECT id FROM p42);');
+    expect((await attempt(PUZZLES[0])).says).toMatch(/no longer returns the same rows/);
+    await run(db, 'UPDATE products SET supplier_id = 42 WHERE id IN (SELECT id FROM p42); DROP TABLE p42;');
+    expect((await attempt(PUZZLES[0])).solved).toBe(true);
   }, 60_000);
 
   it('rolls back what a played query changes', async () => {
