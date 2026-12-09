@@ -1152,3 +1152,18 @@ h2 {
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* Share ------------------------------------------------------------------------------------------------- */
+
+.share-hide {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 10px 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.share-hide input:disabled + span {
+  color: var(--ink-soft);
+}

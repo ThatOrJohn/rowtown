@@ -31,6 +31,12 @@ npm run build
 npm run gen:catalog   # reseed the demo town in PGlite (~10 s) and regenerate its catalog JSON
 ```
 
+**Share this city…** saves a poster (a PNG of the view as it stands, signs and all) or copies a link that opens the
+same city anywhere. The link carries the catalog itself, compressed, after the `#`, so it never reaches a server;
+the demo town fits in about 2 KB. For your own database, names are hidden by default: tables, columns, schemas,
+indexes and keys become `table_1`, `col_1`, …, and custom types `custom type`, while row counts, sizes, keys and
+indexes stay. A shared city isn't saved in the browser that opens it.
+
 It deploys to GitHub Pages from `.github/workflows/pages.yml` on every push to `main`: tests, then a build under the
 repository's Pages path. Turn it on once in Settings → Pages → Source: GitHub Actions. To check a Pages build
 locally: `npm run build -- --base=/rowtown/ && npx vite preview --base=/rowtown/`, then open
@@ -67,6 +73,8 @@ a covering index and extended statistics.
 Code map:
 
 - `src/demo/seed.ts`: the demo town's schema and seed, from Plan Yard
+- `src/catalog/share.ts` and `anonymize.ts`: a catalog in a link and back (checked like anything pasted), and the
+  same catalog with every name taken out
 - `src/catalog/`: the catalog format (`types.ts`), reading a pasted one (`parse.ts`: unwraps what SQL clients give
   back, checks the shape, explains what's wrong), the demo town's catalog, generated from the seed, and a seeded
   synthetic catalog of any size (`synthetic.ts`; open the app with `?tables=300`) for testing big cities
@@ -86,7 +94,8 @@ Code map:
   `client.ts` is the page's handle
 - `src/puzzles/`: the puzzle levels (query, goal, answer hash, hints, one solution) and judging a run against its
   goal. Pure; the live tests check that every level starts unsolved and that its solution solves it
-- `src/app/`: panel, legend, hover card, the importer, the trip list and player, and the puzzle levels; they read
+- `src/app/`: panel, legend, hover card, the importer, the trip list and player, the puzzle levels, and sharing
+  (`poster.ts` draws the poster from the style's snapshot and the page's own signs); they read
   the layout and trips, never the style's internals
 
 ## The metaphor
@@ -180,7 +189,6 @@ a style.
   - Health inspector: unindexed foreign keys, unused indexes, bloat, shown as city problems
   - Time-lapse of migration history
   - Live traffic from `pg_stat_statements`
-  - Shareable poster of your city
 
 ## Hard problems to solve early
 

@@ -19,6 +19,7 @@
         <div class="source">
           <button type="button" class="link-button" id="open-db">Open your database…</button>
           <button type="button" class="link-button" id="use-demo" hidden>Back to the demo town</button>
+          <button type="button" class="link-button" id="open-share">Share this city…</button>
         </div>
         <fieldset class="style-picker" id="style-picker" hidden>
           <legend>Style</legend>
@@ -160,6 +161,27 @@
         <div class="importer-buttons">
           <button type="button" id="plan-cancel">Cancel</button>
           <button type="submit" class="primary">Play the trip</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="importer" id="share-dialog" aria-labelledby="share-title">
+      <form method="dialog">
+        <h2 id="share-title">Share this city</h2>
+        <p class="importer-lede" id="share-lede"></p>
+        <label class="share-hide">
+          <input type="checkbox" id="share-hide" />
+          <span>Hide every name: tables, columns, schemas, indexes and keys become table_1, col_1, …</span>
+        </label>
+        <div class="importer-actions">
+          <button type="button" id="share-poster">Download a poster</button>
+          <button type="button" id="share-copy">Copy a link</button>
+          <span class="importer-status" id="share-status" role="status"></span>
+        </div>
+        <p class="live-note" id="share-size"></p>
+        <p class="live-note">The poster is this view as it stands. Both are made in this browser; nothing is uploaded.</p>
+        <div class="importer-buttons">
+          <button type="button" id="share-close">Close</button>
         </div>
       </form>
     </dialog>

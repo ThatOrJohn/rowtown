@@ -1043,6 +1043,17 @@ class PapercraftView implements CityView {
   // -------------------------------------------------------------------------------------------------------
   // CityView
 
+  async snapshot(scale: number): Promise<HTMLCanvasElement> {
+    const [w, h] = [this.host.clientWidth, this.host.clientHeight];
+    const out = document.createElement('canvas');
+    out.width = Math.round(w * scale);
+    out.height = Math.round(h * scale);
+    // WebGL keeps a frame only until it's shown: draw one now and copy it in the same task.
+    this.post.render(this.time);
+    out.getContext('2d')!.drawImage(this.renderer.domElement, 0, 0, out.width, out.height);
+    return out;
+  }
+
   pick(clientX: number, clientY: number): string | null {
     const box = this.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - box.left) / box.width) * 2 - 1, -((clientY - box.top) / box.height) * 2 + 1);

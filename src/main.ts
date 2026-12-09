@@ -7,10 +7,13 @@ import { layoutCity } from './layout/layout';
 import type { CityLayout } from './layout/types';
 import { mountImporter } from './app/importer';
 import { mountPanel } from './app/panel';
+import { mountShare } from './app/share';
+import { decodeCatalog, isSharedCity } from './catalog/share';
 import { mountTrips } from './app/trips';
 import { STYLES, styleById } from './styles';
 import type { CityView, Style } from './styles/style';
 
+// #city=… is a shared city (catalog/share.ts): drawn, never remembered, until you go back to the demo town.
 // ?tables=300 swaps the demo town for a synthetic catalog of that size (layout and render testing).
 // ?style=plan picks a style; the last one picked is remembered. An opened database is remembered too, in this
 // browser only, until "Back to the demo town".
@@ -29,6 +32,9 @@ let style: Style = styleById(params.get('style') ?? localStorage.getItem(STYLE_K
 /** The demo town as drawn: the bundled catalog, or the live town's once it runs (with any indexes added). */
 let demoCatalog: Catalog = demoTown;
 let showing: Catalog | null = null;
+let showingDemo = false;
+/** A city from a link is showing: leaving it goes back to what was there before (your database or the demo). */
+let sharedShowing = false;
 const timings = { layoutMs: 0, mountMs: 0 };
 
 const panel = mountPanel(host, { styles: STYLES, onStyle: (id) => setStyle(styleById(id)) });
@@ -97,6 +103,9 @@ function openCatalog(catalog: Catalog, notes: string[] = [], { demo = false, qui
   timings.layoutMs = performance.now() - t;
   layout = next;
   showing = catalog;
+  showingDemo = demo;
+  sharedShowing = false;
+  useDemo.textContent = 'Back to the demo town';
   panel.setCity(layout, notes);
   trips.setCity(layout, demo);
   mount(quiet);
@@ -105,6 +114,7 @@ function openCatalog(catalog: Catalog, notes: string[] = [], { demo = false, qui
 
 /** An opened database: draw it, and remember it in this browser. */
 function openImported(catalog: Catalog, notes: string[]): string | null {
+  dropSharedHash();
   const failed = openCatalog(catalog, notes);
   if (failed) return failed;
   try {
@@ -116,7 +126,56 @@ function openImported(catalog: Catalog, notes: string[]): string | null {
   return null;
 }
 
+/** Take a shared city's fragment off the address, so a reload shows what you chose instead. */
+function dropSharedHash() {
+  if (isSharedCity(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+}
+
+/** Open the city a link carries. Returns false if the link isn't one, or can't be read (said in the panel). */
+async function openShared(): Promise<boolean> {
+  if (!isSharedCity(location.hash)) return false;
+  const result = await decodeCatalog(location.hash);
+  if (!result.ok) {
+    dropSharedHash();
+    openHome([`The shared link couldn't be opened. ${result.error}`]);
+    return true;
+  }
+  const failed = openCatalog(result.catalog, [...result.notes, 'Shared through a link: not saved in this browser.']);
+  if (failed) {
+    dropSharedHash();
+    openHome([failed]);
+    return true;
+  }
+  sharedShowing = true;
+  useDemo.textContent = 'Close the shared city';
+  useDemo.hidden = false;
+  return true;
+}
+
+/** Your own database if one is remembered, else the demo town. */
+function openHome(notes: string[] = []) {
+  const remembered = localStorage.getItem(CATALOG_KEY);
+  const parsed = remembered ? parseCatalog(remembered) : null;
+  if (parsed?.ok && openCatalog(parsed.catalog, [...notes, ...parsed.notes]) === null) {
+    useDemo.hidden = false;
+    return;
+  }
+  if (remembered) localStorage.removeItem(CATALOG_KEY); // unreadable: forget it
+  useDemo.hidden = true;
+  openCatalog(demoCatalog, notes, { demo: true });
+}
+
+mountShare({
+  host,
+  current: () => ({ catalog: showing ?? demoCatalog, view, demo: showingDemo }),
+});
+
+// A shared link pasted into this tab.
+addEventListener('hashchange', () => void openShared());
+
 useDemo.addEventListener('click', () => {
+  dropSharedHash();
+  if (sharedShowing) return openHome();
   localStorage.removeItem(CATALOG_KEY);
   useDemo.hidden = true;
   openCatalog(demoCatalog, [], { demo: true });
@@ -124,14 +183,7 @@ useDemo.addEventListener('click', () => {
 
 mountImporter({ open: openImported });
 
-// First city: a synthetic one if asked for, else the remembered database, else the demo town.
-const remembered = synthetic > 0 ? null : localStorage.getItem(CATALOG_KEY);
-const parsed = remembered ? parseCatalog(remembered) : null;
-if (synthetic > 0) {
-  openCatalog(syntheticCatalog(Math.min(1000, synthetic)));
-} else if (parsed?.ok && openCatalog(parsed.catalog, parsed.notes) === null) {
-  useDemo.hidden = false;
-} else {
-  if (remembered) localStorage.removeItem(CATALOG_KEY); // unreadable: forget it
-  openCatalog(demoTown, [], { demo: true });
-}
+// First city: a synthetic one if asked for, else a shared one, else the remembered database, else the demo town.
+if (synthetic > 0) openCatalog(syntheticCatalog(Math.min(1000, synthetic)));
+else if (isSharedCity(location.hash)) void openShared();
+else openHome();

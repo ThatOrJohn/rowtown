@@ -503,6 +503,32 @@ class PlanView implements CityView {
     };
   }
 
+  async snapshot(scale: number): Promise<HTMLCanvasElement> {
+    const [w, h] = [this.host.clientWidth, this.host.clientHeight];
+    const copy = this.root.cloneNode(true) as SVGSVGElement;
+    copy.setAttribute('xmlns', NS);
+    copy.setAttribute('width', String(w));
+    copy.setAttribute('height', String(h));
+    copy.classList.remove('highlighting'); // drawn as a whole, nothing dimmed
+    for (const e of copy.querySelectorAll('.dim')) e.classList.remove('dim');
+    const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: 'image/svg+xml' }));
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const out = document.createElement('canvas');
+      out.width = Math.round(w * scale);
+      out.height = Math.round(h * scale);
+      const g = out.getContext('2d')!;
+      g.fillStyle = C.ground;
+      g.fillRect(0, 0, out.width, out.height);
+      g.drawImage(img, 0, 0, out.width, out.height);
+      return out;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
   viewpoint(): CameraSnapshot | null {
     return this.moved ? { style: 'plan', s: this.s, ox: this.ox, oy: this.oy } : null;
   }

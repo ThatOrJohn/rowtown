@@ -40,6 +40,11 @@ export interface CityView {
   districtSwatches(): LegendSwatch[];
   /** Where it's looking now, or null while it still frames the city by itself (never moved). */
   viewpoint(): CameraSnapshot | null;
+  /**
+   * The city as drawn right now, without the HTML signs over it: a canvas the size of the host in CSS pixels times
+   * `scale` (for a poster; the signs are drawn on it from the page).
+   */
+  snapshot(scale: number): Promise<HTMLCanvasElement>;
   /** Start showing a trip (a query's plan acted out); the scene draws it at any moment. One at a time. */
   trip(trip: Trip): TripScene;
   dispose(): void;
