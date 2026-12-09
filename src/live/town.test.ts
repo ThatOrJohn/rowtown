@@ -81,7 +81,15 @@ describe.skipIf(!import.meta.env.LIVE)('the live demo town', () => {
       await run(db, p.solution);
       expect((await attempt(p)).solved, `${p.id} after`).toBe(true);
     }
-    // The first Tortoise answer alone doesn't reach the second goal.
+    // Near misses stay unsolved: the first Tortoise answer alone doesn't reach the second goal, an index on
+    // created_at alone still sorts on id (an incremental sort), and one on product_id alone still reads the table.
+    const missed = async (id: string, sql: string, says: RegExp) => {
+      const p = PUZZLES.find((x) => x.id === id)!;
+      await run(db, sql);
+      expect((await attempt(p)).says, id).toMatch(says);
+    };
+    await missed('reviews', 'DROP INDEX reviews_created_at_id_idx; CREATE INDEX reviews_created_at_only ON reviews (created_at);', /still stops to sort/);
+    await missed('units', 'DROP INDEX order_items_product_id_qty_idx; CREATE INDEX order_items_product_only ON order_items (product_id);', /still goes into order_items \(Bitmap Heap Scan\)/);
     await run(db, 'DROP INDEX shipments_carrier_shipped_at_idx1');
     expect((await attempt(PUZZLES.find((p) => p.id === 'tortoise-partial')!)).solved).toBe(false);
     // Changing the data is no solution: hand supplier 42's products to someone else, and the delivery is wrong.

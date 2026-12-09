@@ -13,7 +13,11 @@ export type Goal =
   /** Visit fewer floors: rows the scans read, kept or thrown away. */
   | { kind: 'floors'; under: number }
   /** The planner's row guess at a table's scans, within this factor of what it really found. */
-  | { kind: 'guess'; relation: string; within: number };
+  | { kind: 'guess'; relation: string; within: number }
+  /** Make the trip without stopping to sort. */
+  | { kind: 'noSort' }
+  /** Never go into the table: everything it needs comes from an index (an index-only scan, no heap fetches). */
+  | { kind: 'indexOnly'; relation: string };
 
 export interface Puzzle {
   id: string;
@@ -48,6 +52,23 @@ ORDER BY p.list_price DESC`,
     ],
     solution: 'CREATE INDEX ON products (supplier_id);',
     lesson: 'Postgres does not index a foreign key for you. Paving a dirt road helps every query that follows it.',
+  },
+  {
+    id: 'reviews',
+    title: 'The newest reviews',
+    brief: 'The front page shows the 20 newest reviews. To find them, the trip reads all 80,000 and stops to sort them.',
+    sql: `SELECT r.id, r.product_id, r.rating, r.created_at
+FROM reviews r
+ORDER BY r.created_at DESC, r.id DESC
+LIMIT 20`,
+    goal: { kind: 'noSort' },
+    answer: 'dc841a177e780d5cf2345235e5f05eb3',
+    hints: [
+      'An index keeps its entries in order. Read one from the end, and the newest rows come first.',
+      'The index has to match the ORDER BY: the same columns, in the same order.',
+    ],
+    solution: 'CREATE INDEX ON reviews (created_at, id);',
+    lesson: 'An index is already sorted, so a query that orders by its columns can walk it and stop after 20 rows.',
   },
   {
     id: 'tortoise',
@@ -86,6 +107,23 @@ WHERE s.carrier = 'Tortoise Freight'
     ],
     solution: 'CREATE INDEX ON shipments (carrier, shipped_at) WHERE delivered_at IS NULL;',
     lesson: 'A partial index holds only the rows a query asks about: smaller, and every entry it reads is a match.',
+  },
+  {
+    id: 'units',
+    title: 'Units sold of product 7',
+    brief: 'How many units of product 7 have sold? 3,737 order lines, and the trip reads all 874,000 to find them.',
+    sql: `SELECT sum(qty) AS units
+FROM order_items
+WHERE product_id = 7`,
+    goal: { kind: 'indexOnly', relation: 'order_items' },
+    answer: '5d31a854727b0b4dd4ceb8387688a856',
+    hints: [
+      'An index on product_id finds the lines, but the trip still goes into order_items to read each qty.',
+      'An index can carry extra columns it doesn’t sort by: CREATE INDEX … INCLUDE (…).',
+      'If the trip still checks the table, the visibility map is out of date: VACUUM order_items.',
+    ],
+    solution: 'CREATE INDEX ON order_items (product_id) INCLUDE (qty);',
+    lesson: 'A covering index holds every column the query needs, so the trip never leaves the elevator: an index-only scan.',
   },
   {
     id: 'refunds',
@@ -132,6 +170,27 @@ const times = (x: number) => (x < 10 ? `${x.toFixed(1)}×` : `${Math.round(x)}×
 export function judge(puzzle: Puzzle, trip: Trip, answerHash: string): Verdict {
   const { goal } = puzzle;
   if (answerHash !== puzzle.answer) return { solved: false, says: NOT_DELIVERED };
+  if (goal.kind === 'noSort') {
+    const sorts = trip.nodes.filter((n) => /Sort$/.test(n.type) && n.loops > 0);
+    if (!sorts.length) return { solved: true, says: 'Solved: the trip never stopped to sort.' };
+    // What a sort takes in, not the 20 it hands on: that's the work.
+    const fed = Math.max(...sorts.map((s) => trip.nodes.filter((n) => n.parent === s.id).reduce((sum, n) => sum + n.rows, 0)));
+    return { solved: false, says: `The trip still stops to sort ${formatCount(fed)} rows. The goal is no sort at all.` };
+  }
+  if (goal.kind === 'indexOnly') {
+    const scans = trip.nodes.filter((n) => n.relation === goal.relation && n.scan && n.loops > 0);
+    if (!scans.length) return { solved: false, says: `This run didn’t visit ${goal.relation} at all.` };
+    const inside = scans.filter((n) => n.scan !== 'indexOnly');
+    if (inside.length) {
+      const how = inside.map((n) => n.label).join(' and ');
+      return { solved: false, says: `The trip still goes into ${goal.relation} (${how}). The goal is to read everything from an index.` };
+    }
+    const fetches = scans.reduce((sum, n) => sum + (n.heapFetches ?? 0), 0);
+    if (fetches > 0) {
+      return { solved: false, says: `An index-only scan, but it still went into ${goal.relation} ${formatCount(fetches)} times to check rows are visible. The goal is none.` };
+    }
+    return { solved: true, says: `Solved: an index-only scan, and the trip never went into ${goal.relation}.` };
+  }
   if (goal.kind === 'floors') {
     const read = Math.round(tripWork(trip).read);
     const solved = read < goal.under;
@@ -155,7 +214,14 @@ export function judge(puzzle: Puzzle, trip: Trip, answerHash: string): Verdict {
 
 /** The goal in words, for the level's card. */
 export function goalText(goal: Goal): string {
-  return goal.kind === 'floors'
-    ? `Goal: visit fewer than ${exact(goal.under)} floors.`
-    : `Goal: the planner’s guess at ${goal.relation} within ${times(goal.within)} of the truth.`;
+  switch (goal.kind) {
+    case 'floors':
+      return `Goal: visit fewer than ${exact(goal.under)} floors.`;
+    case 'guess':
+      return `Goal: the planner’s guess at ${goal.relation} within ${times(goal.within)} of the truth.`;
+    case 'noSort':
+      return 'Goal: make the trip without stopping to sort.';
+    case 'indexOnly':
+      return `Goal: never go into ${goal.relation}; read everything from an index.`;
+  }
 }

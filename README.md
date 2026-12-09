@@ -2,6 +2,10 @@
 
 **Your database, as a city.** Tables are buildings, foreign keys are roads, and every query is a trip across town.
 
+**[Try it in your browser](https://thatorjohn.github.io/rowtown/)**
+
+![The demo town in the papercraft style: a query looking for one SKU reads every floor of order_items, 35 rows kept of 874k read, on its way to the dock](docs/rowtown.jpg)
+
 Rowtown reads a Postgres schema and its statistics and draws a city you can walk around: big tables become
 towers, hub tables end up downtown, and a missing index looks like what it is, a dirt road where a highway
 should be. Run a query and watch its plan travel the streets. Add the index, and watch the next trip take the
@@ -53,10 +57,12 @@ a trip (always rolled back), anything else (CREATE INDEX, CREATE STATISTICS, ANA
 is redrawn from it. "Rebuild the town" undoes every change.
 
 Once the town runs live, the **puzzles** open up. Each level is a delivery, a query you may not change, with a goal:
-visit fewer than so many floors (rows read), or get the planner's guess at a table close to the truth. You change the
+visit fewer than so many floors (rows read), make the trip without stopping to sort, never go into a table (read
+everything from an index), or get the planner's guess at a table close to the truth. You change the
 town with your own SQL until "Try the delivery" meets the goal. The delivery has to bring back the same rows as
-before, so emptying a table doesn't count. Each level has hints and one answer behind a fold. The four levels so far
-teach paving a dirt road (indexing a foreign key), a two-column index, a partial index and extended statistics.
+before, so emptying a table doesn't count. Each level has hints and one answer behind a fold. The six levels so far
+teach paving a dirt road (indexing a foreign key), an index that removes a sort, a two-column index, a partial index,
+a covering index and extended statistics.
 
 Code map:
 
@@ -167,9 +173,9 @@ a style.
 - **M4 Learning mode.** Edit tables, add indexes and statistics, and watch the city and the routes change.
   *Started: fixes and your own SQL change the live town, the city redraws from it where you were looking
   (extended statistics show as surveyor's flags), and a run after a fix is compared with the run before: time, rows
-  read, and how far off the planner's worst guess was. Four puzzle levels ("get this delivery under N floors
-  visited", "get the planner's guess within 2×"), judged live.*
-  Next: more levels (covering indexes, sorts an index removes, join order), and editing tables, not only indexes.
+  read, and how far off the planner's worst guess was. Six puzzle levels ("get this delivery under N floors
+  visited", "no stop to sort", "never go into the table", "get the planner's guess within 2×"), judged live.*
+  Next: editing tables, not only indexes, and levels built on that.
 - **Later, maybe:**
   - Health inspector: unindexed foreign keys, unused indexes, bloat, shown as city problems
   - Time-lapse of migration history

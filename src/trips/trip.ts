@@ -38,6 +38,8 @@ export interface TripNode {
   plannedLoops: number;
   /** Rows read and thrown away by a filter (a seq scan's wasted floors). */
   removed: number;
+  /** An index-only scan's visits to the table, for rows the visibility map couldn't vouch for (null: not one). */
+  heapFetches: number | null;
   /** Share of the execution time spent in this node itself. */
   share: number;
   blocking: boolean;
@@ -529,6 +531,7 @@ export function buildTrip(planJson: unknown, layout: CityLayout, options: TripOp
       loops: o.loops,
       plannedLoops: r3(o.pLoops),
       removed: ((o.n['Rows Removed by Filter'] || 0) + (o.n['Rows Removed by Index Recheck'] || 0)) * o.loops,
+      heapFetches: typeof o.n['Heap Fetches'] === 'number' ? o.n['Heap Fetches'] : null,
       share: r3(o.share),
       blocking: o.blocking,
       bad: o.bad,

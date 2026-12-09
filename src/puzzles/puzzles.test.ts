@@ -12,6 +12,24 @@ import type { Puzzle } from './puzzles';
 const city = layoutCity(demoTown);
 const trip = (plan: unknown) => buildTrip(plan, city);
 
+/** A one-node plan: a scan of order_items, with heap fetches if it's index-only. */
+const scan = (type: string, heapFetches?: number) => [
+  {
+    Plan: {
+      'Node Type': type,
+      'Relation Name': 'order_items',
+      ...(type === 'Seq Scan' ? {} : { 'Index Name': 'order_items_product_id_qty_idx' }),
+      ...(heapFetches === undefined ? {} : { 'Heap Fetches': heapFetches }),
+      'Plan Rows': 3737,
+      'Actual Rows': 3737,
+      'Actual Loops': 1,
+      'Actual Startup Time': 0.01,
+      'Actual Total Time': 0.8,
+    },
+    'Execution Time': 0.9,
+  },
+];
+
 const base: Omit<Puzzle, 'goal'> = { id: 't', title: 'T', brief: '', sql: 'SELECT 1', answer: 'abc', hints: [], solution: '', lesson: '' };
 
 describe('puzzles', () => {
@@ -33,6 +51,21 @@ describe('puzzles', () => {
     expect(after.solved).toBe(true);
     expect(after.says).toMatch(/about right/);
     expect(judge({ ...p, goal: { kind: 'guess', relation: 'nowhere', within: 2 } }, trip(q1Fixed), 'abc').says).toMatch(/didn’t visit nowhere/);
+  });
+
+  it('judges a trip that must not stop to sort', () => {
+    const p: Puzzle = { ...base, goal: { kind: 'noSort' } };
+    const sorted = judge(p, trip(q3), 'abc');
+    expect(sorted.solved).toBe(false);
+    expect(sorted.says).toMatch(/still stops to sort 35 rows/);
+    expect(judge(p, trip(scan('Index Only Scan', 0)), 'abc').solved).toBe(true);
+  });
+
+  it('judges a trip that must stay out of the table', () => {
+    const p: Puzzle = { ...base, goal: { kind: 'indexOnly', relation: 'order_items' } };
+    expect(judge(p, trip(scan('Seq Scan')), 'abc').says).toMatch(/still goes into order_items \(Seq Scan\)/);
+    expect(judge(p, trip(scan('Index Only Scan', 12)), 'abc').says).toMatch(/still went into order_items 12 times/);
+    expect(judge(p, trip(scan('Index Only Scan', 0)), 'abc').solved).toBe(true);
   });
 
   it('is not solved when the delivery no longer arrives', () => {
