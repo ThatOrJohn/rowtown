@@ -63,5 +63,9 @@ export interface Style {
   legend: Record<Meaning, LegendSwatch>;
   /** How to move around the city, one line. */
   hint: string;
-  mount(host: HTMLElement, layout: CityLayout, options: StyleOptions): CityView;
+  /** The style's view, loaded on first use: a style's code (three.js, for one) stays out of the first download. */
+  load(): Promise<Mount>;
 }
+
+/** Draw a city in a style. */
+export type Mount = (host: HTMLElement, layout: CityLayout, options: StyleOptions) => CityView;

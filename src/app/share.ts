@@ -41,9 +41,9 @@ export function mountShare({ host, current }: ShareOptions) {
 
   $('open-share').addEventListener('click', () => {
     const { demo, catalog } = current();
-    // Your own database: names hidden unless you choose to show them. The demo town has nothing to hide.
+    // Your own database: names hidden unless you choose to show them. The demo town has nothing to hide, so they
+    // show unless you choose to hide them (to see what a hidden-names city looks like, say).
     hide.checked = !demo;
-    hide.disabled = demo;
     lede.textContent = demo
       ? 'Share the demo town as it stands, any indexes and statistics you added included.'
       : `A poster or a link shows ${catalog.database}’s tables, columns, keys, indexes and row counts. Never any rows.`;

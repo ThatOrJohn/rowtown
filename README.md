@@ -33,9 +33,9 @@ npm run gen:catalog   # reseed the demo town in PGlite (~10 s) and regenerate it
 
 **Share this city…** saves a poster (a PNG of the view as it stands, signs and all) or copies a link that opens the
 same city anywhere. The link carries the catalog itself, compressed, after the `#`, so it never reaches a server;
-the demo town fits in about 2 KB. For your own database, names are hidden by default: tables, columns, schemas,
-indexes and keys become `table_1`, `col_1`, …, and custom types `custom type`, while row counts, sizes, keys and
-indexes stay. A shared city isn't saved in the browser that opens it.
+the demo town fits in about 2 KB. Names can be hidden: tables, columns, schemas, indexes and keys become `table_1`,
+`col_1`, …, and custom types `custom type`, while row counts, sizes, keys and indexes stay. They're hidden by default
+for your own database, and shown by default for the demo town. A shared city isn't saved in the browser that opens it.
 
 It deploys to GitHub Pages from `.github/workflows/pages.yml` on every push to `main`: tests, then a build under the
 repository's Pages path. Turn it on once in Settings → Pages → Source: GitHub Actions. To check a Pages build
@@ -59,8 +59,8 @@ has four recorded queries ready to play, three with a fix to compare.
 "Run the town for real" builds the demo town in a Postgres inside the browser (PGlite in a worker, kept in IndexedDB:
 about 20 s the first time, a few seconds after). Then its queries run live, a fix is applied to the town (an index
 adds an elevator, and can pave a dirt road) before the query runs again, and your own SQL runs too: a query plays as
-a trip (always rolled back), anything else (CREATE INDEX, CREATE STATISTICS, ANALYZE) changes the town and the city
-is redrawn from it. "Rebuild the town" undoes every change.
+a trip (always rolled back), anything else (CREATE INDEX, ALTER TABLE, CREATE STATISTICS, ANALYZE) changes the town
+and the city is redrawn from it: a new column widens a building, a new foreign key is a dirt road until you index it. "Rebuild the town" undoes every change.
 
 Once the town runs live, the **puzzles** open up. Each level is a delivery, a query you may not change, with a goal:
 visit fewer than so many floors (rows read), make the trip without stopping to sort, never go into a table (read
@@ -81,7 +81,9 @@ Code map:
   (`demo-town.json`, never edited by hand)
 - `sql/catalog.sql`: the read-only catalog query that produces that format from a real database
 - `src/layout/`: catalog → city layout. Pure, deterministic, no rendering
-- `src/styles/`: the style interface, and `papercraft/`, the first style (three.js). Its buildings are city blocks
+- `src/styles/`: the style interface and the styles. Each has its name, legend and hint in `index.ts` and its
+  drawing in `view.ts`, loaded only when the style is shown, so three.js stays out of the first download (about
+  90 kB of app, then the style's view). `papercraft/` is the first style (three.js). Its buildings are city blocks
   (`block.ts`) whose prints are shared by size and tinted per building, built a few per frame nearest first, and
   baked into one mesh per print once they stop moving (`freeze.ts`), so a few hundred tables stay at frame rate
 - `src/trips/`: a query plan acted out on the city. `analyze.ts` reads the plan (Plan Yard's reading, typed:
@@ -180,11 +182,12 @@ a style.
   Reuse Plan Yard's plan parser and choreographer. *Done: recorded demo plans and pasted plans, played in both
   styles with a scrubbable player, captions and tags that name the misestimate; the demo town runs live in PGlite.*
 - **M4 Learning mode.** Edit tables, add indexes and statistics, and watch the city and the routes change.
-  *Started: fixes and your own SQL change the live town, the city redraws from it where you were looking
+  *Done: fixes and your own SQL change the live town, the city redraws from it where you were looking
   (extended statistics show as surveyor's flags), and a run after a fix is compared with the run before: time, rows
   read, and how far off the planner's worst guess was. Six puzzle levels ("get this delivery under N floors
-  visited", "no stop to sort", "never go into the table", "get the planner's guess within 2×"), judged live.*
-  Next: editing tables, not only indexes, and levels built on that.
+  visited", "no stop to sort", "never go into the table", "get the planner's guess within 2×"), judged live.
+  Tables can be edited too (ALTER TABLE: columns and keys), and the city follows.*
+  Next: levels about designing tables, not only indexing them.
 - **Later, maybe:**
   - Health inspector: unindexed foreign keys, unused indexes, bloat, shown as city problems
   - Time-lapse of migration history

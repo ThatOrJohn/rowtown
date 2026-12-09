@@ -116,7 +116,7 @@ export function mountTrips({ reducedMotion, onDemoCatalog }: TripsOptions): Trip
    * Build a trip for this city and start it. Returns an error to show, or null. `run`: which demo query this is,
    * with or without its fix, so it can be compared with the last run the other way.
    */
-  const play = (plan: unknown, name: string, button?: HTMLElement, run?: RunTag): string | null => {
+  const play = async (plan: unknown, name: string, button?: HTMLElement, run?: RunTag): Promise<string | null> => {
     if (!layout || !view) return 'No city to play it on yet.';
     let next: Trip;
     try {
@@ -144,7 +144,7 @@ export function mountTrips({ reducedMotion, onDemoCatalog }: TripsOptions): Trip
       // in. Never on a plain first run, which should show the problem without a verdict.
       if (!other && (run.withFix || run.changed) && q?.fix && layout) {
         try {
-          other = tripWork(buildTrip(run.withFix ? q.plan : q.fix.plan, layout));
+          other = tripWork(buildTrip(await (run.withFix ? q.plan : q.fix.plan)(), layout));
         } catch {
           other = undefined;
         }
@@ -238,7 +238,7 @@ export function mountTrips({ reducedMotion, onDemoCatalog }: TripsOptions): Trip
     sayLive(null);
     try {
       const plan = await live.explain(sql);
-      const failed = play(plan, name, button, run);
+      const failed = await play(plan, name, button, run);
       if (failed) sayLive(failed);
       return failed ? null : trip;
     } catch (e) {
@@ -288,7 +288,7 @@ export function mountTrips({ reducedMotion, onDemoCatalog }: TripsOptions): Trip
       run.setAttribute('aria-pressed', 'false');
       const isOn = on && fixed.get(q.id) === true;
       const tag = { id: q.id, withFix: isOn };
-      run.addEventListener('click', () => (on ? playLive(q.sql, q.title, run, tag) : play(q.plan, q.title, run, tag)));
+      run.addEventListener('click', async () => (on ? playLive(q.sql, q.title, run, tag) : play(await q.plan(), q.title, run, tag)));
       head.append(run);
       // Once its fix is in, the story is the fix's: the old one ("there is no index") is no longer true.
       li.append(head, el('p', 'trip-story', isOn && q.fix ? q.fix.says : q.story));
@@ -301,7 +301,7 @@ export function mountTrips({ reducedMotion, onDemoCatalog }: TripsOptions): Trip
         button.dataset.on = String(isOn);
         button.setAttribute('aria-pressed', 'false');
         button.addEventListener('click', async () => {
-          if (!on) return play(fix.plan, `${q.title}, ${fix.label.toLowerCase()}`, button, { id: q.id, withFix: true });
+          if (!on) return play(await fix.plan(), `${q.title}, ${fix.label.toLowerCase()}`, button, { id: q.id, withFix: true });
           button.setAttribute('aria-busy', 'true');
           sayLive(null);
           try {
@@ -370,10 +370,10 @@ export function mountTrips({ reducedMotion, onDemoCatalog }: TripsOptions): Trip
     if (e.target === dialog) dialog.close();
   });
   text.addEventListener('input', () => showError(null));
-  $<HTMLFormElement>('plan-form').addEventListener('submit', (e) => {
+  $<HTMLFormElement>('plan-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!text.value.trim()) return showError('Nothing to play: paste the output of EXPLAIN (ANALYZE, FORMAT JSON).');
-    const failed = play(text.value, name.value.trim() || 'Your query');
+    const failed = await play(text.value, name.value.trim() || 'Your query');
     if (failed) return showError(failed);
     dialog.close();
   });

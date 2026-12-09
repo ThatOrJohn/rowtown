@@ -1,22 +1,20 @@
 // The demo town's queries, with their plans recorded from the same seed the town is built from (Plan Yard's
 // fixtures: EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) in PGlite). Three have a fix, recorded after applying it.
+// The recordings load when first played, so they stay out of the first download.
 
-import q1 from './fixtures/plan-q1.json';
-import q1Fixed from './fixtures/plan-q1-fixed.json';
-import q2 from './fixtures/plan-q2.json';
-import q3 from './fixtures/plan-q3.json';
-import q3Fixed from './fixtures/plan-q3-fixed.json';
-import q4 from './fixtures/plan-q4.json';
-import q4Fixed from './fixtures/plan-q4-fixed.json';
+/** A recorded plan, fetched on first use. */
+export type Recording = () => Promise<unknown>;
+const recording = (load: () => Promise<{ default: unknown }>): Recording => () => load().then((m) => m.default);
+
 
 export interface DemoQuery {
   id: string;
   title: string;
   story: string;
   sql: string;
-  plan: unknown;
+  plan: Recording;
   /** sql applies it, undo takes it away, check returns a row while it's in place (all run on the live town). */
-  fix?: { label: string; says: string; sql: string; undo: string; check: string; plan: unknown };
+  fix?: { label: string; says: string; sql: string; undo: string; check: string; plan: Recording };
 }
 
 export const DEMO_QUERIES: DemoQuery[] = [
@@ -31,14 +29,14 @@ JOIN customers c ON c.id = o.customer_id
 JOIN products p ON p.id = oi.product_id
 WHERE oi.sku = 'SKU-4242'
 ORDER BY o.created_at DESC`,
-    plan: q3,
+    plan: recording(() => import('./fixtures/plan-q3.json')),
     fix: {
       label: 'With an index on sku',
       says: 'The index takes the trip straight to the 35 rows: about 140 times faster.',
       sql: 'CREATE INDEX IF NOT EXISTS order_items_sku_idx ON order_items (sku);',
       undo: 'DROP INDEX IF EXISTS order_items_sku_idx;',
       check: "SELECT 1 FROM pg_indexes WHERE indexname = 'order_items_sku_idx'",
-      plan: q3Fixed,
+      plan: recording(() => import('./fixtures/plan-q3-fixed.json')),
     },
   },
   {
@@ -57,14 +55,14 @@ WHERE o.status = 'refunded' AND o.channel = 'mobile'
 GROUP BY r.name, cat.name
 ORDER BY refunded DESC
 LIMIT 10`,
-    plan: q1,
+    plan: recording(() => import('./fixtures/plan-q1.json')),
     fix: {
       label: 'With extended statistics',
       says: 'Statistics that know refunds are always mobile improve the guess a lot, and the planner picks a different plan.',
       sql: 'CREATE STATISTICS IF NOT EXISTS orders_status_channel (dependencies, mcv) ON status, channel FROM orders; ANALYZE orders;',
       undo: 'DROP STATISTICS IF EXISTS orders_status_channel; ANALYZE orders;',
       check: "SELECT 1 FROM pg_statistic_ext WHERE stxname = 'orders_status_channel'",
-      plan: q1Fixed,
+      plan: recording(() => import('./fixtures/plan-q1-fixed.json')),
     },
   },
   {
@@ -79,7 +77,7 @@ JOIN regions r ON r.id = c.region_id
 WHERE o.created_at >= DATE '2026-04-01' AND o.status = 'paid'
 GROUP BY r.name
 ORDER BY revenue DESC`,
-    plan: q2,
+    plan: recording(() => import('./fixtures/plan-q2.json')),
   },
   {
     id: 'q4',
@@ -93,14 +91,14 @@ WHERE s.delivered_at - s.shipped_at > 10
 GROUP BY s.carrier, w.name
 ORDER BY late DESC
 LIMIT 10`,
-    plan: q4,
+    plan: recording(() => import('./fixtures/plan-q4.json')),
     fix: {
       label: 'With statistics on lateness',
       says: 'The guess is now about right, and the plan stays the same: a good guess does not always mean a new plan.',
       sql: 'CREATE STATISTICS IF NOT EXISTS shipments_days ON (delivered_at - shipped_at) FROM shipments; ANALYZE shipments;',
       undo: 'DROP STATISTICS IF EXISTS shipments_days; ANALYZE shipments;',
       check: "SELECT 1 FROM pg_statistic_ext WHERE stxname = 'shipments_days'",
-      plan: q4Fixed,
+      plan: recording(() => import('./fixtures/plan-q4-fixed.json')),
     },
   },
 ];

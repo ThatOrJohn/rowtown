@@ -39,6 +39,19 @@ body {
   touch-action: none;
 }
 
+#city[data-failed]::after {
+  content: attr(data-failed);
+  position: absolute;
+  top: 50%;
+  left: calc(50% + var(--city-inset-left, 0px) / 2);
+  transform: translate(-50%, -50%);
+  padding: 8px 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  background: var(--paper);
+  font-size: 14px;
+}
+
 /* Labels ---------------------------------------------------------------------------------------------- */
 
 .label-layer {
@@ -1164,6 +1177,3 @@ h2 {
   line-height: 1.4;
 }
 
-.share-hide input:disabled + span {
-  color: var(--ink-soft);
-}

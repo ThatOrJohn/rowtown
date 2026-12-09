@@ -99,6 +99,24 @@ describe.skipIf(!import.meta.env.LIVE)('the live demo town', () => {
     expect((await attempt(PUZZLES[0])).solved).toBe(true);
   }, 60_000);
 
+  it('redraws edited tables: a new column widens a building, a new key is a dirt road until it is indexed', async () => {
+    const city = async () => layoutCity(await catalog(db, catalogSql));
+    const before = await city();
+    const width = (l: typeof before, name: string) => l.buildings.find((b) => b.name === name)!.columns;
+    const road = (l: typeof before) => l.roads.find((r) => r.from === 'public.reviews' && r.to === 'public.warehouses' && r.fromColumns.includes('warehouse_id'));
+    await run(db, 'ALTER TABLE reviews ADD COLUMN warehouse_id int REFERENCES warehouses(id);');
+    const added = await city();
+    expect(width(added, 'reviews')).toBe(width(before, 'reviews') + 1);
+    expect(added.roads.length).toBe(before.roads.length + 1);
+    expect(road(added)?.indexed).toBe(false);
+    await run(db, 'CREATE INDEX ON reviews (warehouse_id);');
+    expect(road(await city())?.indexed).toBe(true);
+    await run(db, 'ALTER TABLE reviews DROP COLUMN warehouse_id;');
+    const back = await city();
+    expect(back.roads.length).toBe(before.roads.length);
+    expect(width(back, 'reviews')).toBe(width(before, 'reviews'));
+  }, 60_000);
+
   it('rolls back what a played query changes', async () => {
     const count = async () => (await db.query<{ n: number }>('SELECT count(*)::int AS n FROM reviews')).rows[0].n;
     const n = await count();

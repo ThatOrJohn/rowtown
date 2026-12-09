@@ -11,7 +11,7 @@ import { mountShare } from './app/share';
 import { decodeCatalog, isSharedCity } from './catalog/share';
 import { mountTrips } from './app/trips';
 import { STYLES, styleById } from './styles';
-import type { CityView, Style } from './styles/style';
+import type { CityView, Mount, Style } from './styles/style';
 
 // #city=… is a shared city (catalog/share.ts): drawn, never remembered, until you go back to the demo town.
 // ?tables=300 swaps the demo town for a synthetic catalog of that size (layout and render testing).
@@ -56,15 +56,33 @@ function shape(c: Catalog): string {
   return JSON.stringify([c.tables, c.foreignKeys]);
 }
 
-/** Draw the current layout in the current style. */
-function mount(quiet = false) {
+/** Bumped by each mount: a style still loading when another mount starts draws nothing. */
+let mounting = 0;
+
+/**
+ * Draw the current layout in the current style. The style's code loads on first use, so the old view stays up until
+ * the new one can take its place.
+ */
+async function mount(quiet = false) {
+  const token = ++mounting;
+  let draw: Mount;
+  try {
+    draw = await style.load();
+  } catch (e) {
+    console.error(e);
+    // Most likely a new version went up since this page loaded, and its old pieces are gone.
+    if (token === mounting) host.dataset.failed = 'The city couldn’t be drawn: reload the page to get the latest version.';
+    return;
+  }
+  if (token !== mounting) return;
+  delete host.dataset.failed;
   trips.detach();
   // A quiet redraw is the same town after a change: keep looking where you were.
   const viewpoint = quiet ? (view?.viewpoint() ?? undefined) : undefined;
   view?.dispose();
   document.body.dataset.style = style.id;
   const t = performance.now();
-  view = style.mount(host, layout, { reducedMotion: reducedMotion || quiet, viewpoint });
+  view = draw(host, layout, { reducedMotion: reducedMotion || quiet, viewpoint });
   timings.mountMs = performance.now() - t;
   panel.attach(view, style);
   trips.attach(view);
@@ -84,7 +102,7 @@ function setStyle(next: Style) {
   if (next === STYLES[0]) url.searchParams.delete('style');
   else url.searchParams.set('style', next.id);
   history.replaceState(null, '', url);
-  mount();
+  void mount();
 }
 
 /**
@@ -108,7 +126,7 @@ function openCatalog(catalog: Catalog, notes: string[] = [], { demo = false, qui
   useDemo.textContent = 'Back to the demo town';
   panel.setCity(layout, notes);
   trips.setCity(layout, demo);
-  mount(quiet);
+  void mount(quiet);
   return null;
 }
 
