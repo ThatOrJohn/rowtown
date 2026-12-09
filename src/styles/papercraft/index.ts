@@ -7,7 +7,7 @@ import { C } from './palette';
 export const papercraft: Style = {
   id: 'papercraft',
   name: 'Papercraft',
-  hint: 'Drag to turn, scroll to zoom, right-drag to pan. Point at a building for details.',
+  hint: 'Drag to turn, scroll to zoom. Move around with right-drag, shift-drag or the arrow keys. Point at a building for details.',
   legend: {
     table: {
       label: 'Table: taller means more rows, wider means more columns',

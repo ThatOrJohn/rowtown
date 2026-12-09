@@ -104,6 +104,8 @@ class PapercraftView implements CityView {
   private last = performance.now();
   private time = 0;
   private resizeObserver: ResizeObserver;
+  /** Arrow keys and WASD held down, for panning. */
+  private keysDown = new Set<string>();
   /** Where the build time went, in ms (inspect from the console in dev: rowtown.view.stats). */
   stats = {
     ground: 0,
@@ -157,6 +159,8 @@ class PapercraftView implements CityView {
       this.moved = true;
     }
     this.controls.addEventListener('start', () => (this.moved = true));
+    this.controls.addEventListener('change', () => this.keepCityInView());
+    addEventListener('keydown', this.onKey);
 
     onPrint((ms: number, w: number, h: number) => {
       this.stats.prints++;
@@ -1132,6 +1136,7 @@ class PapercraftView implements CityView {
     if (this.queue.length > 0) this.buildSome(8);
     for (const h of this.freezer.moving) h.update(dt);
     this.freezer.update(dt);
+    this.panByKeys(dt);
     this.controls.update();
     this.post.focus.lerp(this.focusGoal, 1 - Math.exp(-dt * 6));
     const t = performance.now();
@@ -1340,8 +1345,72 @@ class PapercraftView implements CityView {
     return this.layout.districts.map((d) => ({ label: d.schema, color: C.districts[d.index % C.districts.length] }));
   }
 
+  // -------------------------------------------------------------------------------------------------------
+  // Panning: right-drag, or shift-drag, comes with OrbitControls; the keys and the leash are ours
+
+  private static PAN_KEYS: Record<string, [number, number]> = {
+    ArrowUp: [0, 1], KeyW: [0, 1],
+    ArrowDown: [0, -1], KeyS: [0, -1],
+    ArrowLeft: [-1, 0], KeyA: [-1, 0],
+    ArrowRight: [1, 0], KeyD: [1, 0],
+  };
+
+  private onKey = (e: KeyboardEvent) => {
+    if (!(e.code in PapercraftView.PAN_KEYS)) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const el = e.target as HTMLElement | null;
+    if (el?.closest('input, textarea, select, [contenteditable], dialog[open]')) return;
+    e.preventDefault();
+    if (this.keysDown.size === 0) addEventListener('keyup', this.onKeyUp);
+    this.keysDown.add(e.code);
+  };
+
+  private onKeyUp = (e: KeyboardEvent) => {
+    this.keysDown.delete(e.code);
+    if (this.keysDown.size === 0) removeEventListener('keyup', this.onKeyUp);
+  };
+
+  /** Slide the camera and its target over the ground, screen-up being away from the camera. */
+  private panByKeys(dt: number) {
+    if (this.keysDown.size === 0) return;
+    if (!document.hasFocus()) return this.keysDown.clear();
+    let x = 0;
+    let z = 0;
+    for (const k of this.keysDown) {
+      const [dx, dz] = PapercraftView.PAN_KEYS[k];
+      x += dx;
+      z += dz;
+    }
+    if (x === 0 && z === 0) return;
+    const forward = new THREE.Vector3().subVectors(this.controls.target, this.camera.position).setY(0).normalize();
+    const right = new THREE.Vector3().crossVectors(forward, this.camera.up).normalize();
+    // Speed scales with how far out we are, so a pan covers about the same screen distance at any zoom.
+    const speed = this.camera.position.distanceTo(this.controls.target) * 0.9 * dt;
+    const step = right.multiplyScalar(x).addScaledVector(forward, z).normalize().multiplyScalar(speed);
+    this.camera.position.add(step);
+    this.controls.target.add(step);
+    this.moved = true;
+    this.keepCityInView();
+  }
+
+  /** Keep the point we orbit over the city (plus a margin), so a pan can't lose it. */
+  private keepCityInView() {
+    const { bounds } = this.layout;
+    const m = this.layout.pitch;
+    const t = this.controls.target;
+    const x = THREE.MathUtils.clamp(t.x, bounds.minX - m, bounds.maxX + m);
+    const z = THREE.MathUtils.clamp(t.z, bounds.minZ - m, bounds.maxZ + m);
+    if (x === t.x && z === t.z) return;
+    this.camera.position.x += x - t.x;
+    this.camera.position.z += z - t.z;
+    t.x = x;
+    t.z = z;
+  }
+
   dispose() {
     cancelAnimationFrame(this.frame);
+    removeEventListener('keydown', this.onKey);
+    removeEventListener('keyup', this.onKeyUp);
     this.resizeObserver.disconnect();
     this.controls.dispose();
     this.highlight(null);
