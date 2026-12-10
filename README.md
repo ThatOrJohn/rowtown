@@ -50,7 +50,7 @@ psql "$DATABASE_URL" -XAtf sql/catalog.sql > catalog.json
 ```
 
 The dialog can also copy or download the query, for any SQL editor (in the Supabase SQL editor, copy the one value
-it returns). The catalog stays in your browser: it is remembered there until "Back to the demo town".
+it returns). The catalog stays in your browser: it is remembered there until "Forget this database".
 
 To watch a query travel your city, run it with `EXPLAIN (ANALYZE, FORMAT JSON)` in front and paste the result into
 "Play your own query plan…". ANALYZE really runs the query, so wrap writes in `BEGIN; … ROLLBACK;`. The demo town

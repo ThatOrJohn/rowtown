@@ -16,7 +16,7 @@ import type { CityView, Mount, Style } from './styles/style';
 // #city=… is a shared city (catalog/share.ts): drawn, never remembered, until you go back to the demo town.
 // ?tables=300 swaps the demo town for a synthetic catalog of that size (layout and render testing).
 // ?style=plan picks a style; the last one picked is remembered. An opened database is remembered too, in this
-// browser only, until "Back to the demo town".
+// browser only, until "Forget this database".
 const params = new URLSearchParams(location.search);
 const synthetic = Number(params.get('tables'));
 const STYLE_KEY = 'rowtown.style';
@@ -127,7 +127,8 @@ function openCatalog(catalog: Catalog, notes: string[] = [], { demo = false, qui
   showing = catalog;
   showingDemo = demo;
   sharedShowing = false;
-  useDemo.textContent = 'Back to the demo town';
+  useDemo.textContent = 'Forget this database';
+  useDemo.title = 'Forgets it in this browser and shows the demo town';
   panel.setCity(layout, notes);
   trips.setCity(layout, demo);
   void mount(quiet);
@@ -170,6 +171,7 @@ async function openShared(): Promise<boolean> {
   }
   sharedShowing = true;
   useDemo.textContent = 'Close the shared city';
+  useDemo.title = '';
   useDemo.hidden = false;
   return true;
 }
