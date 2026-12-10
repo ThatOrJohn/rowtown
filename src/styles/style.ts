@@ -44,6 +44,11 @@ export interface CityView {
   highlight(buildingId: string | null): void;
   /** District colours, in layout district order. */
   districtSwatches(): LegendSwatch[];
+  /**
+   * The room the side panel takes (CSS --city-inset-left) changed, as when it folds: frame the city again in the new
+   * free area, or, once the reader has moved, slide the view so what was centred in the free area stays centred.
+   */
+  reframe(): void;
   /** Where it's looking now, or null while it still frames the city by itself (never moved). */
   viewpoint(): CameraSnapshot | null;
   /**

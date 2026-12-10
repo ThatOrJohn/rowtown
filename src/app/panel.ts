@@ -38,6 +38,7 @@ export function mountPanel(host: HTMLElement, options: PanelOptions): Panel {
   let layout: CityLayout | null = null;
   let byId = new Map<string, Building>();
   const picker = renderPicker(options);
+  mountCollapse(host, () => view);
 
   // Hover card.
   const card = $('card');
@@ -264,4 +265,27 @@ function fillCard(card: HTMLElement, b: Building, layout: CityLayout) {
     card.append(roads);
   }
   for (const p of b.problems) card.append(el('p', `card-problem ${p.severity}`, p.message));
+}
+
+const COLLAPSED_KEY = 'rowtown.panelCollapsed';
+
+/** The panel's collapse toggle: folds it down to its name, and remembers that in this browser. */
+function mountCollapse(host: HTMLElement, view: () => CityView | null) {
+  const panel = $('panel');
+  const toggle = $('panel-toggle');
+  const set = (collapsed: boolean) => {
+    panel.classList.toggle('collapsed', collapsed);
+    host.classList.toggle('panel-collapsed', collapsed);
+    toggle.setAttribute('aria-expanded', String(!collapsed));
+    const label = collapsed ? 'Expand panel' : 'Collapse panel';
+    toggle.title = label;
+    toggle.setAttribute('aria-label', label);
+  };
+  set(localStorage.getItem(COLLAPSED_KEY) === '1');
+  toggle.addEventListener('click', () => {
+    const collapsed = !panel.classList.contains('collapsed');
+    set(collapsed);
+    view()?.reframe();
+    localStorage.setItem(COLLAPSED_KEY, collapsed ? '1' : '0');
+  });
 }

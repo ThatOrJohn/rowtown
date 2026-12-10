@@ -195,6 +195,66 @@ body[data-style='plan'] {
   box-shadow: var(--shadow);
 }
 
+.panel-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.panel-top .eyebrow {
+  flex: 1;
+}
+
+.panel-icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.panel-icon:hover {
+  color: var(--ink);
+  background: rgb(58 46 40 / 0.08);
+}
+
+.panel-icon:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+#panel-toggle svg {
+  transition: transform 0.15s ease;
+}
+
+/* The city frames itself in the whole viewport while the panel is folded. */
+#city.panel-collapsed {
+  --city-inset-left: 0px;
+}
+
+/* Collapsed: only the top row and the town's name stay. */
+.panel.collapsed {
+  overflow: hidden;
+}
+
+.panel.collapsed > :not(header),
+.panel.collapsed header > :not(.panel-top, h1) {
+  display: none;
+}
+
+.panel.collapsed h1 {
+  margin-bottom: 0;
+}
+
+.panel.collapsed #panel-toggle svg {
+  transform: rotate(180deg);
+}
+
 .eyebrow {
   margin: 0;
   font-size: 11px;

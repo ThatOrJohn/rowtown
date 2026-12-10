@@ -258,6 +258,7 @@ class PlanView implements CityView {
     const h = this.host.clientHeight;
     if (w === 0 || h === 0) return;
     const inset = insetLeft(this.host);
+    this.inset = inset;
     // North of town leaves room for a trip's dock (trips/trip.ts puts it there).
     const { bounds: b, pitch } = this.layout;
     const bounds = { ...b, minZ: b.minZ - pitch * 0.7 };
@@ -268,6 +269,17 @@ class PlanView implements CityView {
     this.fitScale = this.s;
     this.ox = inset + (w - inset) / 2 - ((bounds.minX + bounds.maxX) / 2) * this.s;
     this.oy = top + (h - top) / 2 - ((bounds.minZ + bounds.maxZ) / 2) * this.s;
+    this.apply();
+  }
+
+  /** The panel inset the view was last framed for. */
+  private inset = 0;
+
+  reframe() {
+    if (!this.moved) return this.fit();
+    const inset = insetLeft(this.host);
+    this.ox += (inset - this.inset) / 2;
+    this.inset = inset;
     this.apply();
   }
 

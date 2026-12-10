@@ -1065,6 +1065,7 @@ class PapercraftView implements CityView {
     const w = Math.max(1, this.host.clientWidth);
     const h = Math.max(1, this.host.clientHeight);
     const inset = insetLeft(this.host);
+    this.inset = inset;
     const free = w - inset;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -1111,6 +1112,24 @@ class PapercraftView implements CityView {
     this.camera.lookAt(shifted);
     this.controls.minDistance = dist * 0.15;
     this.controls.maxDistance = dist * 2.5;
+    this.controls.update();
+  }
+
+  /** The panel inset the camera was last framed for. */
+  private inset = 0;
+
+  reframe() {
+    if (!this.moved) return this.fitCamera();
+    // Pan by half the change in screen pixels, at the target's depth.
+    const inset = insetLeft(this.host);
+    const h = Math.max(1, this.host.clientHeight);
+    const dist = this.camera.position.distanceTo(this.controls.target);
+    const unitsPerPx = (2 * dist * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / h;
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0).setY(0).normalize();
+    const step = right.multiplyScalar(-((inset - this.inset) / 2) * unitsPerPx);
+    this.inset = inset;
+    this.camera.position.add(step);
+    this.controls.target.add(step);
     this.controls.update();
   }
 
