@@ -28,6 +28,7 @@ import { onPrint } from './kit/paperkit-2d.js';
 import { BlockPrints, cityBlock, printLength } from './block';
 import { Freezer } from './freeze';
 import { LabelLayer, insetLeft } from '../shared/labels';
+import type { LabelSpec } from '../shared/labels';
 import type { Project } from '../shared/labels';
 import type { Paint, Print, Pt } from './kit/paperkit-2d.js';
 import {
@@ -46,7 +47,7 @@ import type { Hinge, PaperTextures } from './kit/paperkit-3d.js';
 import type { Building, CityLayout, Point, Road } from '../../layout/types';
 import { healthMarks } from '../../layout/health';
 import type { HealthMarks } from '../../layout/health';
-import type { CameraSnapshot, CityView, StyleOptions, TrafficScene, TripScene } from '../style';
+import type { CameraSnapshot, CityView, PrintRequest, PrintScene, StyleOptions, TrafficScene, TripScene } from '../style';
 import type { Traffic, TrafficState } from '../../traffic/traffic';
 import { trafficTags } from '../../traffic/traffic';
 import { C } from './palette';
@@ -85,6 +86,61 @@ function buildingKey(b: Building): string {
 
 /** A cone at a dirt road's driveway. */
 const coneKey = (road: Road) => `cone|${road.from}|${JSON.stringify([road.start.to, road.start.from])}`;
+
+/**
+ * A view built only to be drawn once, for a print: its paper printed at `pxPerUnit` (buildings) and `groundPpu` (the
+ * ground) instead of what the screen needs, its shadows at `shadowMap`. No frame loop, no listening.
+ */
+interface StillDetail {
+  pxPerUnit: number;
+  groundPpu: number;
+  shadowMap: number;
+}
+
+/** The ground's own print resolution on screen: px per world unit for a plot `gw` by `gd`. */
+const screenGroundPpu = (gw: number, gd: number) => Math.min(22, 8192 / Math.max(gw, gd));
+
+/**
+ * Draw `camera`'s view of `frame` (a rectangle of a `hostW` by `hostH` view, CSS px) through `post` at exactly
+ * `width` by `height` pixels, and copy it out. The renderer, post and camera are put back as they were, even on failure.
+ */
+function renderCrop(
+  renderer: THREE.WebGLRenderer,
+  post: PaperPost,
+  camera: THREE.PerspectiveCamera,
+  time: number,
+  hostW: number,
+  hostH: number,
+  { frame, width, height }: PrintRequest,
+): HTMLCanvasElement {
+  const ratio = renderer.getPixelRatio();
+  const size = renderer.getSize(new THREE.Vector2());
+  const magnify = post.magnify;
+  try {
+    camera.setViewOffset(hostW, hostH, frame.x, frame.y, frame.w, frame.h);
+    renderer.setPixelRatio(1);
+    renderer.setSize(width, height, false);
+    const gl = renderer.getContext();
+    if (gl.drawingBufferWidth !== width || gl.drawingBufferHeight !== height) {
+      throw new Error(`This browser can't draw ${width}×${height} in WebGL (it gave ${gl.drawingBufferWidth}×${gl.drawingBufferHeight}).`);
+    }
+    post.setSize(width, height);
+    post.magnify = 1; // blur and lines as for a frame of this size: the same at any print scale
+    // WebGL keeps a frame only until it's shown: draw it and copy it in the same task.
+    post.render(time);
+    const out = document.createElement('canvas');
+    out.width = width;
+    out.height = height;
+    out.getContext('2d')!.drawImage(renderer.domElement, 0, 0);
+    return out;
+  } finally {
+    camera.clearViewOffset();
+    post.magnify = magnify;
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(size.x, size.y, false);
+    post.setSize(size.x, size.y);
+  }
+}
 
 class PapercraftView implements CityView {
   private renderer: THREE.WebGLRenderer;
@@ -132,7 +188,7 @@ class PapercraftView implements CityView {
   private frame = 0;
   private last = performance.now();
   private time = 0;
-  private resizeObserver: ResizeObserver;
+  private resizeObserver?: ResizeObserver;
   /** Arrow keys and WASD held down, for panning. */
   private keysDown = new Set<string>();
   /** Where the build time went, in ms (inspect from the console in dev: rowtown.view.stats). */
@@ -154,6 +210,7 @@ class PapercraftView implements CityView {
     private host: HTMLElement,
     private layout: CityLayout,
     private options: StyleOptions,
+    private still?: StillDetail,
   ) {
     this.rising = new Set(options.rising ?? []);
     this.renderer = new THREE.WebGLRenderer({ antialias: false }); // MSAA happens in the lens's render target
@@ -190,9 +247,9 @@ class PapercraftView implements CityView {
     }
     this.controls.addEventListener('start', () => (this.moved = true));
     this.controls.addEventListener('change', () => this.keepCityInView());
-    addEventListener('keydown', this.onKey);
+    if (!still) addEventListener('keydown', this.onKey);
 
-    onPrint((ms: number, w: number, h: number) => {
+    if (!still) onPrint((ms: number, w: number, h: number) => {
       this.stats.prints++;
       this.stats.printMs += ms;
       this.stats.printPx += w * h;
@@ -216,6 +273,7 @@ class PapercraftView implements CityView {
     // one on screen, as in a time-lapse) is built whole, so its standing buildings never blink out and back.
     this.buildSome(options.reducedMotion ? Infinity : 30);
 
+    if (still) return;
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(host);
     this.loop();
@@ -243,7 +301,7 @@ class PapercraftView implements CityView {
       skyIntensity: 0.45,
       shadowExtent: span * 0.75 + 12,
       distance: span + 60,
-      mapSize: 4096,
+      mapSize: this.still?.shadowMap ?? 4096,
     });
     PAPER_LIGHT.leak.value.set(C.leak);
     enableSoftShadows(lights.key, { softness: 0.26, maxPenumbra: 1.4 });
@@ -305,7 +363,7 @@ class PapercraftView implements CityView {
     const G = { x0: bounds.minX - margin, x1: bounds.maxX + margin, z0: bounds.minZ - margin, z1: bounds.maxZ + margin };
     const gw = G.x1 - G.x0;
     const gd = G.z1 - G.z0;
-    const ppu = Math.min(22, 8192 / Math.max(gw, gd));
+    const ppu = this.still?.groundPpu ?? screenGroundPpu(gw, gd);
     const W = Math.round(gw * ppu);
     const H = Math.round(gd * ppu);
     const c = document.createElement('canvas');
@@ -481,7 +539,11 @@ class PapercraftView implements CityView {
 
     // The paper shows through every print.
     g.globalCompositeOperation = 'multiply';
-    g.fillStyle = g.createPattern(this.paper.sheet, 'repeat')!;
+    const fibre = g.createPattern(this.paper.sheet, 'repeat')!;
+    // Printed finer than on screen (a print), the paper's fibre keeps its size on the ground.
+    const grow = ppu / screenGroundPpu(gw, gd);
+    if (grow !== 1) fibre.setTransform(new DOMMatrix().scale(grow));
+    g.fillStyle = fibre;
     g.fillRect(0, 0, W, H);
 
     const tex = new THREE.CanvasTexture(c);
@@ -516,6 +578,7 @@ class PapercraftView implements CityView {
 
   /** Print resolution from the view: about 1.5 print pixels per screen pixel at the fitted distance. */
   private printResolution(): number {
+    if (this.still) return this.still.pxPerUnit;
     const h = Math.max(1, this.host.clientHeight);
     const dist = this.camera.position.distanceTo(this.controls.target);
     const screen = (h / (2 * dist * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)))) * this.renderer.getPixelRatio();
@@ -1336,6 +1399,70 @@ class PapercraftView implements CityView {
     return out;
   }
 
+  /**
+   * The city in `frame`, rendered (scene and post) at the print's own size. A preview borrows the live renderer for one
+   * frame and puts it back; a final print builds a second, still copy of the city whose paper is printed for the
+   * print's resolution, renders it once and throws it away.
+   */
+  async print(request: PrintRequest): Promise<PrintScene> {
+    const [w, h] = [Math.max(1, this.host.clientWidth), Math.max(1, this.host.clientHeight)];
+    const camera = this.camera.clone();
+    camera.updateMatrixWorld();
+    const labels: LabelSpec[] = this.labelLayer.specs();
+    const v = new THREE.Vector3();
+    const project = (a: { x: number; y: number; z: number }) => {
+      v.set(a.x, a.y, a.z).project(camera);
+      return v.z > 1 ? null : { x: (v.x * 0.5 + 0.5) * w, y: (-v.y * 0.5 + 0.5) * h };
+    };
+    let canvas: HTMLCanvasElement;
+    if (request.quality === 'preview') {
+      try {
+        canvas = renderCrop(this.renderer, this.post, this.camera, this.time, w, h, request);
+      } finally {
+        this.camera.aspect = w / h;
+        this.camera.updateProjectionMatrix();
+        this.post.render(this.time); // the live frame again at once, not a blank one until the next tick
+      }
+    } else {
+      canvas = await this.printStill(request, camera, w, h);
+    }
+    return { canvas, project, labels };
+  }
+
+  private async printStill(request: PrintRequest, camera: THREE.PerspectiveCamera, w: number, h: number): Promise<HTMLCanvasElement> {
+    // Output pixels per world unit at the focus distance: what the paper must be printed at to hold up.
+    const dist = camera.position.distanceTo(this.controls.target);
+    const cssPerUnit = h / (2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+    const outPerUnit = cssPerUnit * (request.height / request.frame.h);
+    const { bounds, pitch } = this.layout;
+    const gw = bounds.maxX - bounds.minX + pitch * 6;
+    const gd = bounds.maxZ - bounds.minZ + pitch * 6;
+    const maxTex = this.renderer.capabilities.maxTextureSize;
+    const detail: StillDetail = {
+      pxPerUnit: Math.round(Math.min(160, Math.max(40, outPerUnit * 1.25))),
+      groundPpu: Math.min(outPerUnit * 1.25, Math.min(maxTex, 16384) / Math.max(gw, gd), Math.sqrt(160e6 / (gw * gd))),
+      shadowMap: Math.min(maxTex, 8192),
+    };
+    const box = document.createElement('div');
+    box.style.cssText = `position:fixed;left:0;top:0;width:${w}px;height:${h}px;visibility:hidden;pointer-events:none;z-index:-1`;
+    box.style.setProperty('--city-inset-left', `${insetLeft(this.host)}px`);
+    document.body.append(box);
+    let still: PapercraftView | null = null;
+    try {
+      still = new PapercraftView(box, this.layout, { reducedMotion: true }, detail);
+      still.camera.position.copy(camera.position);
+      still.camera.quaternion.copy(camera.quaternion);
+      still.camera.aspect = w / h;
+      still.camera.updateProjectionMatrix();
+      still.controls.target.copy(this.controls.target);
+      still.post.focus.copy(this.post.focus);
+      return renderCrop(still.renderer, still.post, still.camera, this.time, w, h, request);
+    } finally {
+      still?.dispose();
+      box.remove();
+    }
+  }
+
   pick(clientX: number, clientY: number): string | null {
     const box = this.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - box.left) / box.width) * 2 - 1, -((clientY - box.top) / box.height) * 2 + 1);
@@ -1653,7 +1780,7 @@ class PapercraftView implements CityView {
     cancelAnimationFrame(this.frame);
     removeEventListener('keydown', this.onKey);
     removeEventListener('keyup', this.onKeyUp);
-    this.resizeObserver.disconnect();
+    this.resizeObserver?.disconnect();
     this.controls.dispose();
     this.highlight(null);
     this.scene.traverse((o) => {
@@ -1673,6 +1800,6 @@ class PapercraftView implements CityView {
     this.renderer.forceContextLoss(); // browsers cap live WebGL contexts: switching styles back and forth must not leak them
     this.renderer.domElement.remove();
     this.labelLayer.dispose();
-    onPrint(null);
+    if (!this.still) onPrint(null);
   }
 }

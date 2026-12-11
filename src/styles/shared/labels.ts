@@ -19,9 +19,23 @@ export interface Anchor {
 export type Project = (a: Anchor) => { x: number; y: number } | null;
 
 /** Signs that show at any zoom, by priority. */
-const TOP = 12;
+export const TOP = 12;
 /** On-screen width a building needs before its sign shows (CSS px). */
-const MIN_PX = 26;
+export const MIN_PX = 26;
+
+/** What a sign says and where it stands, for drawing it somewhere other than the page (a print). */
+export interface LabelSpec {
+  district: boolean;
+  /** The district's schema, or the building's table name. */
+  text: string;
+  /** Building signs: id, row count line, a major problem, footprint width (world units), rank by priority. */
+  id?: string;
+  rows?: string;
+  problem?: boolean;
+  size?: number;
+  rank?: number;
+  anchor: Anchor;
+}
 
 interface Label {
   el: HTMLElement;
@@ -124,14 +138,36 @@ export class LabelLayer {
     });
   }
 
+  /** Every district name and building sign, highest priority first (whether showing now or not). */
+  specs(): LabelSpec[] {
+    this.sort();
+    return this.labels.map((l) =>
+      l.district
+        ? { district: true, text: l.el.textContent ?? '', anchor: { ...l.anchor } }
+        : {
+            district: false,
+            text: l.el.querySelector('.name')?.textContent ?? '',
+            rows: l.el.querySelector('.rows')?.textContent ?? '',
+            problem: l.el.classList.contains('has-problem'),
+            id: l.id,
+            size: l.size,
+            rank: l.rank,
+            anchor: { ...l.anchor },
+          },
+    );
+  }
+
+  private sort() {
+    if (this.sorted) return;
+    this.labels.sort((a, b) => b.priority - a.priority);
+    let rank = 0;
+    for (const l of this.labels) if (!l.district) l.rank = rank++;
+    this.sorted = true;
+  }
+
   /** Place every label (call once a frame, or after the view moves). */
   place(project: Project) {
-    if (!this.sorted) {
-      this.labels.sort((a, b) => b.priority - a.priority);
-      let rank = 0;
-      for (const l of this.labels) if (!l.district) l.rank = rank++;
-      this.sorted = true;
-    }
+    this.sort();
     const focused = this.focused;
     const order = focused
       ? [...this.labels.filter((l) => l.id && focused.has(l.id)), ...this.labels.filter((l) => !(l.id && focused.has(l.id)))]

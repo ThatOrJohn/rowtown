@@ -7,6 +7,7 @@
 import type { CityLayout } from '../layout/types';
 import type { Traffic, TrafficState } from '../traffic/traffic';
 import type { Trip, TripState } from '../trips/trip';
+import type { LabelSpec, Project } from './shared/labels';
 
 export interface StyleOptions {
   /** Skip intro motion and show the finished city at once. */
@@ -69,11 +70,34 @@ export interface CityView {
    * `scale` (for a poster; the signs are drawn on it from the page).
    */
   snapshot(scale: number): Promise<HTMLCanvasElement>;
+  /**
+   * Optional: the city drawn for a print. `frame` is a rectangle of the host (CSS px) as the view looks now; the city
+   * in it is drawn at `width` by `height` device pixels, at that resolution (not an enlargement of the screen), with
+   * nothing highlighted and without the HTML signs. The live view is left as it was, even if drawing fails.
+   */
+  print?(request: PrintRequest): Promise<PrintScene>;
   /** Start showing a trip (a query's plan acted out); the scene draws it at any moment. One at a time. */
   trip(trip: Trip): TripScene;
   /** Start showing traffic (pg_stat_statements acted out); the scene draws it at any moment. One at a time. */
   traffic(traffic: Traffic): TrafficScene;
   dispose(): void;
+}
+
+export interface PrintRequest {
+  frame: { x: number; y: number; w: number; h: number };
+  width: number;
+  height: number;
+  /** Output pixels per poster unit (1/100 in): line weights that are a screen pixel live are this many. */
+  unit: number;
+  /** 'preview': quick, from what is already built; 'final': full detail for the print's resolution. */
+  quality: 'preview' | 'final';
+}
+
+export interface PrintScene {
+  canvas: HTMLCanvasElement;
+  /** Where a world point falls in the host, CSS px, as for the live view (the frame's own coordinates follow). */
+  project: Project;
+  labels: LabelSpec[];
 }
 
 /** A trip on a view: draw(state) shows it at one moment (the player calls it every frame, or on a scrub). */

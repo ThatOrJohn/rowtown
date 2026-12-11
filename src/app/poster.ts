@@ -142,32 +142,63 @@ export async function makePoster(view: CityView, host: HTMLElement, options: Pos
   }
 
   // The band: what this is, and where it came from.
+  drawBand(g, h, w, BAND, options, SCREEN_BAND, `${location.host}${location.pathname}`.replace(/\/$/, ''));
+
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('The poster couldn’t be made.'))), 'image/png'));
+}
+
+/** Where the band's lines go: sizes and baselines from the band's top, in the poster's own units. */
+export interface BandMetrics {
+  /** Left (and right) inset of the text. */
+  pad: number;
+  rule: number;
+  title: number;
+  titleBase: number;
+  stats: number;
+  statsBase: number;
+}
+
+/** The band of a screen poster (CSS px). */
+export const SCREEN_BAND: BandMetrics = { pad: 20, rule: 1.5, title: 20, titleBase: 30, stats: 12, statsBase: 50 };
+
+/**
+ * The band under the city, `top` to `top + height`: paper, a rule, the database's name and numbers; with `credit`
+ * (where the poster was made), ROWTOWN and that address at the right.
+ */
+export function drawBand(
+  g: CanvasRenderingContext2D,
+  top: number,
+  width: number,
+  height: number,
+  text: { title: string; stats: string },
+  m: BandMetrics,
+  credit?: string,
+) {
   const root = getComputedStyle(document.body);
   const ink = root.getPropertyValue('--ink').trim() || '#3a2e28';
   const soft = root.getPropertyValue('--ink-soft').trim() || '#6f6157';
   const accent = root.getPropertyValue('--accent').trim() || '#e2684c';
   const family = root.getPropertyValue('--font').trim() || 'system-ui, sans-serif';
   g.fillStyle = root.getPropertyValue('--paper').trim() || '#f7f4ed';
-  g.fillRect(0, h, w, BAND);
+  g.fillRect(0, top, width, height);
   g.fillStyle = ink;
-  g.fillRect(0, h, w, 1.5);
+  g.fillRect(0, top, width, m.rule);
   g.textBaseline = 'alphabetic';
   g.textAlign = 'left';
   g.fillStyle = ink;
-  g.font = `700 20px ${family}`;
-  g.fillText(options.title, 20, h + 30);
+  g.font = `700 ${m.title}px ${family}`;
+  g.fillText(text.title, m.pad, top + m.titleBase);
   g.fillStyle = soft;
-  g.font = `400 12px ${family}`;
-  g.fillText(options.stats, 20, h + 50);
+  g.font = `400 ${m.stats}px ${family}`;
+  g.fillText(text.stats, m.pad, top + m.statsBase);
+  if (credit === undefined) return;
   g.textAlign = 'right';
   g.fillStyle = accent;
   g.font = `700 11px ${family}`;
   g.letterSpacing = '2px';
-  g.fillText('ROWTOWN', w - 20, h + 28);
+  g.fillText('ROWTOWN', width - 20, top + 28);
   g.letterSpacing = '0px';
   g.fillStyle = soft;
   g.font = `400 12px ${family}`;
-  g.fillText(`${location.host}${location.pathname}`.replace(/\/$/, ''), w - 20, h + 48);
-
-  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('The poster couldn’t be made.'))), 'image/png'));
+  g.fillText(credit, width - 20, top + 48);
 }

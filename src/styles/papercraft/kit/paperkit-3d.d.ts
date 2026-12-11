@@ -124,6 +124,8 @@ export class PaperPost {
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, opts?: Record<string, unknown>);
   focus: THREE.Vector3;
   o: Record<string, unknown>;
+  /** Scales blur and lines for a frame cropped closer than the whole (default 1). */
+  magnify?: number;
   apply(): void;
   setSize(w: number, h: number): void;
   render(time?: number): void;

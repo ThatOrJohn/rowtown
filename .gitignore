@@ -1,3 +1,6 @@
 node_modules
 dist
 .DS_Store
+
+# Tools kept on this machine only (see the DEV hook in src/main.ts)
+src/print-local/

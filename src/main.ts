@@ -267,6 +267,17 @@ mountShare({
   current: () => ({ catalog: showing ?? demoCatalog, view, demo: showingDemo }),
 });
 
+// Tools kept on this machine only (src/print-local/, ignored by git): the dev server loads them when they're there.
+// A production build never does, and in a clone of the repo there is nothing to load.
+if (import.meta.env.DEV) {
+  const local = import.meta.glob<{ mount(context: unknown): void }>('./print-local/index.ts');
+  for (const load of Object.values(local)) {
+    void load().then((m) =>
+      m.mount({ host, current: () => ({ catalog: showing ?? demoCatalog, view, layout, style: style.id, demo: showingDemo }) }),
+    );
+  }
+}
+
 // A shared link pasted into this tab.
 addEventListener('hashchange', () => void openShared());
 

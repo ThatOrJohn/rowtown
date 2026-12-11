@@ -11,7 +11,7 @@ import type { Building, CityLayout, Point, Road } from '../../layout/types';
 import { healthMarks } from '../../layout/health';
 import { LabelLayer, insetLeft } from '../shared/labels';
 import type { Project } from '../shared/labels';
-import type { CameraSnapshot, CityView, StyleOptions, TrafficScene, TripScene } from '../style';
+import type { CameraSnapshot, CityView, PrintRequest, PrintScene, StyleOptions, TrafficScene, TripScene } from '../style';
 import type { Traffic, TrafficState } from '../../traffic/traffic';
 import { trafficTags } from '../../traffic/traffic';
 import { C } from './palette';
@@ -570,6 +570,48 @@ class PlanView implements CityView {
       g.fillRect(0, 0, out.width, out.height);
       g.drawImage(img, 0, 0, out.width, out.height);
       return out;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  /**
+   * The same SVG, cropped to the frame and rasterised at the print's size: vector all the way, so a print gains every
+   * pixel it asks for. Lines a screen pixel wide live are one poster unit wide in print.
+   */
+  async print({ frame, width, height, unit }: PrintRequest): Promise<PrintScene> {
+    const copy = this.root.cloneNode(true) as SVGSVGElement;
+    copy.setAttribute('xmlns', NS);
+    copy.setAttribute('width', String(width));
+    copy.setAttribute('height', String(height));
+    copy.setAttribute('viewBox', `${frame.x} ${frame.y} ${frame.w} ${frame.h}`);
+    copy.setAttribute('preserveAspectRatio', 'none');
+    copy.classList.remove('highlighting');
+    for (const e of copy.querySelectorAll('.dim, .focus, .rising')) e.classList.remove('dim', 'focus', 'rising');
+    copy.querySelector('.routes')?.replaceChildren();
+    // Hairlines: in world units now (an image has no screen to keep them a pixel on), `unit` output pixels wide.
+    const k = width / frame.w; // output px per CSS px
+    const perWorld = unit / (this.s * k);
+    for (const e of copy.querySelectorAll('[vector-effect]')) {
+      e.removeAttribute('vector-effect');
+      e.setAttribute('stroke-width', String((Number(e.getAttribute('stroke-width')) || 1) * perWorld));
+      const dash = e.getAttribute('stroke-dasharray');
+      if (dash) e.setAttribute('stroke-dasharray', dash.split(/[\s,]+/).map((d) => Number(d) * perWorld).join(' '));
+    }
+    const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: 'image/svg+xml' }));
+    try {
+      const img = new Image(width, height);
+      img.src = url;
+      await img.decode();
+      const out = document.createElement('canvas');
+      out.width = width;
+      out.height = height;
+      const g = out.getContext('2d')!;
+      g.fillStyle = C.ground;
+      g.fillRect(0, 0, width, height);
+      g.drawImage(img, 0, 0, width, height);
+      const [s, ox, oy] = [this.s, this.ox, this.oy];
+      return { canvas: out, project: (a) => ({ x: ox + a.x * s, y: oy + a.z * s }), labels: this.labels.specs() };
     } finally {
       URL.revokeObjectURL(url);
     }
