@@ -130,7 +130,7 @@ const r3 = (x: number) => Math.round(x * 1000) / 1000;
 // in every style, so a route prefers them. Nodes sit every half pitch along the lines, so a building's centre (an
 // even multiple) is one straight hop from the four streets around its block.
 
-class Streets {
+export class Streets {
   private readonly h: number;
   private readonly a0: number;
   private readonly b0: number;
@@ -305,7 +305,7 @@ class MinHeap {
 }
 
 /** Drop repeated points and points in the middle of straight runs. */
-function tidy(points: Point[]): Point[] {
+export function tidy(points: Point[]): Point[] {
   const out: Point[] = [];
   for (const p of points) {
     const last = out[out.length - 1];
@@ -320,7 +320,7 @@ function tidy(points: Point[]): Point[] {
   return out;
 }
 
-const pathLength = (p: Point[]) => p.reduce((s, q, i) => (i ? s + Math.hypot(q.x - p[i - 1].x, q.z - p[i - 1].z) : 0), 0);
+export const pathLength = (p: Point[]) => p.reduce((s, q, i) => (i ? s + Math.hypot(q.x - p[i - 1].x, q.z - p[i - 1].z) : 0), 0);
 
 // ---------------------------------------------------------------------------------------------------------
 
@@ -380,6 +380,13 @@ function describe(node: TripNode, o: Analyzed): string {
   }
 }
 
+/** Where queries leave from and come back to: off the far (north) edge of town (the player bar sits on the near one). */
+export function dockPoint(layout: CityLayout, streets: Streets): Point {
+  const { bounds, pitch } = layout;
+  const dockStreet = streets.corner({ x: (bounds.minX + bounds.maxX) / 2, z: bounds.minZ });
+  return { x: dockStreet.x, z: Math.min(dockStreet.z, bounds.minZ) - pitch * 0.45 };
+}
+
 export interface TripOptions extends Partial<typeof TRIP_DEFAULTS> {
   title?: string;
 }
@@ -402,12 +409,7 @@ export function buildTrip(planJson: unknown, layout: CityLayout, options: TripOp
     if (!b) missing.add(o.n.Schema ? `${o.n.Schema}.${rel}` : rel);
     return b;
   };
-  const { bounds, pitch } = layout;
-  const cx = (bounds.minX + bounds.maxX) / 2;
-  // The far (north) edge: the near edge is where the player bar sits on screen.
-  const edge = { x: cx, z: bounds.minZ };
-  const dockStreet = streets.corner(edge);
-  const dock: Point = { x: dockStreet.x, z: Math.min(dockStreet.z, bounds.minZ) - pitch * 0.45 };
+  const dock = dockPoint(layout, streets);
   const corner = (p: Point): Point => streets.corner(p);
 
   const point = new Map<Analyzed, Point>();
@@ -626,7 +628,7 @@ export interface TripState {
   caption: Caption | null;
 }
 
-function along(path: Point[], f: number): { x: number; z: number; heading: number } {
+export function along(path: Point[], f: number): { x: number; z: number; heading: number } {
   if (path.length === 1) return { ...path[0], heading: 0 };
   const total = pathLength(path);
   let d = Math.min(1, Math.max(0, f)) * total;

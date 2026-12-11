@@ -46,7 +46,9 @@ import type { Hinge, PaperTextures } from './kit/paperkit-3d.js';
 import type { Building, CityLayout, Point } from '../../layout/types';
 import { healthMarks } from '../../layout/health';
 import type { HealthMarks } from '../../layout/health';
-import type { CameraSnapshot, CityView, StyleOptions, TripScene } from '../style';
+import type { CameraSnapshot, CityView, StyleOptions, TrafficScene, TripScene } from '../style';
+import type { Traffic, TrafficState } from '../../traffic/traffic';
+import { trafficTags } from '../../traffic/traffic';
 import { C } from './palette';
 import type { Trip, TripState } from '../../trips/trip';
 import { tripTags } from '../../trips/tags';
@@ -87,6 +89,8 @@ class PapercraftView implements CityView {
   private queue: (() => void)[] = [];
   /** When each building is due to rise, on the view's clock. */
   private planned = new Map<string, number>();
+  /** Buildings that rise even in a city drawn at once (a time-lapse's new tables). */
+  private rising = new Set<string>();
   private tissueMat!: THREE.Material;
   private started = performance.now();
   private buildingHinge = new Map<string, Hinge>();
@@ -126,6 +130,7 @@ class PapercraftView implements CityView {
     private layout: CityLayout,
     private options: StyleOptions,
   ) {
+    this.rising = new Set(options.rising ?? []);
     this.renderer = new THREE.WebGLRenderer({ antialias: false }); // MSAA happens in the lens's render target
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
@@ -470,9 +475,12 @@ class PapercraftView implements CityView {
   private planBuildings() {
     const nearest = Math.max(...this.layout.buildings.map((b) => this.nearness(b.center)));
     const order = [...this.layout.buildings].sort((a, b) => this.nearness(b.center) - this.nearness(a.center));
+    const risingOrder = order.filter((x) => this.rising.has(x.id));
     for (const b of order) {
-      // Nearest first, a ripple back through town; a building that is built late rises as soon as it is built.
-      this.planned.set(b.id, RISE_START + (nearest - this.nearness(b.center)) * RISE_PER_UNIT);
+      // Nearest first, a ripple back through town; a building that is built late rises as soon as it is built. In a
+      // city drawn at once, the few that rise go up one after another.
+      const k = risingOrder.indexOf(b);
+      this.planned.set(b.id, this.options.reducedMotion && k >= 0 ? RISE_START + 0.15 * k : RISE_START + (nearest - this.nearness(b.center)) * RISE_PER_UNIT);
 
       this.labelLayer.building(
         b,
@@ -516,10 +524,10 @@ class PapercraftView implements CityView {
     }
   }
 
-  /** Raise a hinge at `start` seconds on the view's clock (now, if that has passed). */
-  private raise(h: Hinge, start: number) {
+  /** Raise a hinge at `start` seconds on the view's clock (now, if that has passed). `id`: the building it belongs to. */
+  private raise(h: Hinge, start: number, id: string) {
     this.freezer.add(h);
-    if (this.options.reducedMotion) h.reset(1);
+    if (this.options.reducedMotion && !this.rising.has(id)) h.reset(1);
     else h.set(1, Math.max(0, start - this.time));
   }
 
@@ -619,7 +627,7 @@ class PapercraftView implements CityView {
     this.scene.add(h.group);
     this.buildingHinge.set(b.id, h);
     const start = this.planned.get(b.id) ?? RISE_START;
-    this.raise(h, start);
+    this.raise(h, start, b.id);
     if (b.rls) this.addFence(b, start);
     if (marks.deadRows) this.addDeadRows(b, marks.deadRows, start);
     if (marks.unsurveyed) this.addSurveySign(b, start);
@@ -792,7 +800,7 @@ class PapercraftView implements CityView {
     const at = new THREE.Vector3(b.center.x + b.width / 2 + 0.6, 0.03, b.center.z + b.depth * 0.1);
     const h = hinge(heap, { at, yaw: Math.PI / 2, open: 0, size: 0.15 });
     this.scene.add(h.group);
-    this.raise(h, start + 0.45);
+    this.raise(h, start + 0.45, b.id);
   }
 
   /**
@@ -834,7 +842,7 @@ class PapercraftView implements CityView {
     const at = new THREE.Vector3(b.center.x + b.width * 0.32, 0.03, b.center.z + b.depth / 2 + 0.75);
     const h = hinge(sign, { at, yaw: 0.3, open: 0, size: 0.15 }); // turned a little toward the camera
     this.scene.add(h.group);
-    this.raise(h, start + 0.4);
+    this.raise(h, start + 0.4, b.id);
   }
 
   /** A rubbish bag's print: grey-green plastic with a sheen and a crease. */
@@ -1013,7 +1021,7 @@ class PapercraftView implements CityView {
       );
       const h = hinge(card, { at: new THREE.Vector3(x, 0.03, z), yaw, open: 0, size: 0.2, rest: 0 });
       this.scene.add(h.group);
-      this.raise(h, start + 0.35 + k * 0.06);
+      this.raise(h, start + 0.35 + k * 0.06, b.id);
     });
   }
 
@@ -1041,7 +1049,7 @@ class PapercraftView implements CityView {
     const pos = new THREE.Vector3(at.x - ux * 0.4 + uz * 0.75, 0.03, at.z - uz * 0.4 + ux * 0.75);
     const h = hinge(cross, { at: pos, yaw: 0.6, open: 0, size: 0.1 });
     this.scene.add(h.group);
-    this.raise(h, (this.planned.get(buildingId) ?? RISE_START) + 0.5);
+    this.raise(h, (this.planned.get(buildingId) ?? RISE_START) + 0.5, buildingId);
   }
 
   // -------------------------------------------------------------------------------------------------------
@@ -1347,6 +1355,71 @@ class PapercraftView implements CityView {
       dispose: () => {
         this.scene.remove(group);
         crates.dispose();
+        for (const o of owned) o.dispose();
+        this.labelLayer.setTags([]);
+      },
+    };
+  }
+
+  traffic(traffic: Traffic): TrafficScene {
+    const byId = new Map(this.layout.buildings.map((b) => [b.id, b]));
+    const group = new THREE.Group();
+    this.scene.add(group);
+    const owned: { dispose(): void }[] = [];
+    const mat = (color: string) => {
+      const m = paperMaterial({ color, map: this.paper.map });
+      owned.push(m);
+      return m;
+    };
+    const dockGeo = new THREE.BoxGeometry(2.6, 0.14, 1.5);
+    owned.push(dockGeo);
+    const dock = new THREE.Mesh(dockGeo, mat(C.ink));
+    dock.position.set(traffic.dock.x, 0.07, traffic.dock.z);
+    dock.receiveShadow = true;
+    group.add(dock);
+
+    // Cars: small instanced paper boxes, blue, or the warning colour for a slow statement.
+    const cap = 480;
+    const carGeo = new THREE.BoxGeometry(1.05, 0.55, 0.62);
+    owned.push(carGeo);
+    const cars = new THREE.InstancedMesh(carGeo, mat('#ffffff'), cap);
+    cars.castShadow = true;
+    cars.count = 0;
+    group.add(cars);
+    const m4 = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    const pos = new THREE.Vector3();
+    const one = new THREE.Vector3(1, 1, 1);
+    const tone = { car: new THREE.Color(C.traffic), slow: new THREE.Color(C.highlightDirt) };
+
+    this.labelLayer.setTags(
+      trafficTags(traffic, this.layout).map((tag) => {
+        const b = tag.building ? byId.get(tag.building) : undefined;
+        return { tag, anchor: b ? { x: b.center.x, y: b.height + 1.0, z: b.center.z } : { x: tag.at.x, y: 2.6, z: tag.at.z } };
+      }),
+    );
+
+    const draw = (state: TrafficState) => {
+      const cs = state.cars.slice(0, cap);
+      cs.forEach((c, k) => {
+        q.setFromAxisAngle(up, -c.heading);
+        pos.set(c.x, 0.34, c.z);
+        m4.compose(pos, q, one);
+        cars.setMatrixAt(k, m4);
+        cars.setColorAt(k, c.slow ? tone.slow : tone.car);
+      });
+      cars.count = cs.length;
+      cars.instanceMatrix.needsUpdate = true;
+      if (cars.instanceColor) cars.instanceColor.needsUpdate = true;
+      cars.computeBoundingSphere();
+    };
+
+    return {
+      draw,
+      dispose: () => {
+        this.scene.remove(group);
+        cars.dispose();
         for (const o of owned) o.dispose();
         this.labelLayer.setTags([]);
       },

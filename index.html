@@ -70,6 +70,31 @@
         <button type="button" class="link-button" id="open-plan">Play your own query plan…</button>
       </section>
 
+      <section class="motion" aria-labelledby="motion-title">
+        <h2 id="motion-title">Over time: history and traffic</h2>
+        <ul class="trip-list">
+          <li class="trip-item" id="history-demo-item" hidden>
+            <div class="trip-head"><button type="button" class="trip-play" id="history-demo" aria-pressed="false">Watch the town being built</button></div>
+            <p class="trip-story">Twenty-one migrations, from the first table in 2022 to today, replayed one by one in a
+              Postgres in this browser. Roads go in as dirt and get paved; one table is built and later torn down.</p>
+          </li>
+          <li class="trip-item" id="traffic-demo-item" hidden>
+            <div class="trip-head"><button type="button" class="trip-play" id="traffic-demo" aria-pressed="false">Send traffic through town</button></div>
+            <p class="trip-story">The marketplace's app runs its queries on the live town, and pg_stat_statements counts
+              them. One rare report reads every order line: watch its slow cars, then index <code>order_items (sku)</code>.</p>
+          </li>
+        </ul>
+        <div class="live-busy" id="motion-busy" hidden>
+          <progress id="motion-progress" max="1"></progress>
+          <p class="live-note" id="motion-status" aria-live="polite"></p>
+        </div>
+        <p class="importer-error" id="motion-error" role="alert" hidden></p>
+        <div class="source">
+          <button type="button" class="link-button" id="open-history">Play your migration history…</button>
+          <button type="button" class="link-button" id="open-traffic">Show your traffic from pg_stat_statements…</button>
+        </div>
+      </section>
+
       <section class="puzzles" id="puzzles" aria-labelledby="puzzles-title" hidden>
         <h2 id="puzzles-title">Puzzles: change the town, not the query</h2>
         <p class="live-note" id="puzzles-off">Run the town for real to play. Each level is a delivery you may not
@@ -176,6 +201,106 @@
         <div class="importer-buttons">
           <button type="button" id="plan-cancel">Cancel</button>
           <button type="submit" class="primary">Play the trip</button>
+        </div>
+      </form>
+    </dialog>
+
+    <section class="player" id="lapse" aria-label="Time-lapse player" hidden>
+      <div class="player-head">
+        <strong id="lapse-title"></strong>
+        <span class="player-clock" id="lapse-clock"></span>
+        <button type="button" class="player-close" id="lapse-close" aria-label="End the time-lapse">×</button>
+      </div>
+      <p class="player-caption" id="lapse-caption" aria-live="polite"></p>
+      <p class="player-compare" id="lapse-note" hidden></p>
+      <div class="player-controls">
+        <button type="button" id="lapse-toggle">Pause</button>
+        <input type="range" id="lapse-scrub" min="0" max="0" step="1" value="0" aria-label="Migration" />
+        <select id="lapse-speed" aria-label="Speed">
+          <option value="3.2">Slow</option>
+          <option value="1.9" selected>1×</option>
+          <option value="0.9">Fast</option>
+        </select>
+      </div>
+    </section>
+
+    <section class="player" id="traffic-bar" aria-label="Traffic" hidden>
+      <div class="player-head">
+        <strong id="traffic-title">Traffic</strong>
+        <span class="player-clock" id="traffic-clock"></span>
+        <button type="button" class="player-close" id="traffic-close" aria-label="Stop showing traffic">×</button>
+      </div>
+      <p class="player-caption" id="traffic-caption" aria-live="polite"></p>
+      <ol class="traffic-list" id="traffic-list" aria-label="Busiest statements"></ol>
+      <p class="player-compare" id="traffic-note" hidden></p>
+    </section>
+
+    <dialog class="importer" id="history-dialog" aria-labelledby="history-title">
+      <form method="dialog" id="history-form">
+        <h2 id="history-title">Play your migration history</h2>
+        <p class="importer-lede">
+          Choose the folder your migrations live in (or the files themselves). Rowtown runs them in order on an empty
+          Postgres inside this browser and draws the city after each one. Nothing is uploaded, and your database is
+          never touched.
+        </p>
+        <p class="importer-lede">
+          Works with plain numbered <code>.sql</code> files and the layouts of Supabase, Flyway, Prisma, dbmate, goose,
+          golang-migrate and sqitch. Down, undo and seed files are left out. Heights come from the database open now,
+          if it's the same one.
+        </p>
+        <div class="importer-actions">
+          <label class="importer-file">
+            <input type="file" id="history-folder" webkitdirectory multiple />
+            <span>Choose a folder…</span>
+          </label>
+          <label class="importer-file">
+            <input type="file" id="history-files" accept=".sql,text/plain" multiple />
+            <span>…or files</span>
+          </label>
+        </div>
+        <p class="live-note" id="history-picked"></p>
+        <p class="importer-error" id="history-error" role="alert" hidden></p>
+        <div class="importer-buttons">
+          <button type="button" id="history-cancel">Cancel</button>
+          <button type="submit" class="primary" id="history-play" disabled>Play the time-lapse</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog class="importer" id="traffic-dialog" aria-labelledby="traffic-dialog-title">
+      <form method="dialog" id="traffic-form">
+        <h2 id="traffic-dialog-title">Show your traffic</h2>
+        <p class="importer-lede">
+          One read-only query collects what <code>pg_stat_statements</code> has counted: each statement, how often it
+          ran and for how long. Query texts come normalized, with <code>$1</code> for every value, and no row data.
+          Rowtown sends each statement to the tables it names.
+        </p>
+        <ol class="importer-steps">
+          <li>
+            <strong>Run the traffic query</strong> against the database this city shows.
+            <code class="importer-cmd">psql "$DATABASE_URL" -XAtf traffic.sql &gt; traffic.json</code>
+            It needs the <code>pg_stat_statements</code> extension: on by default on Supabase, Neon and RDS.
+            <div class="importer-actions">
+              <button type="button" id="traffic-copy">Copy the query</button>
+              <button type="button" id="traffic-download">Download traffic.sql</button>
+              <span class="importer-status" id="traffic-copy-status" role="status"></span>
+            </div>
+          </li>
+          <li>
+            <strong>Paste the result, or choose <code>traffic.json</code>.</strong> Paste it again a few minutes later
+            to see what happened in between, rather than the average since the counters were reset.
+            <textarea id="traffic-text" rows="6" spellcheck="false" autocomplete="off" aria-label="Traffic JSON"
+              placeholder='{"version":1,"kind":"traffic","statements":[…]}'></textarea>
+            <label class="importer-file">
+              <input type="file" id="traffic-file" accept=".json,application/json,text/plain" />
+              <span>…or choose a file</span>
+            </label>
+          </li>
+        </ol>
+        <p class="importer-error" id="traffic-error" role="alert" hidden></p>
+        <div class="importer-buttons">
+          <button type="button" id="traffic-cancel">Cancel</button>
+          <button type="submit" class="primary">Show the traffic</button>
         </div>
       </form>
     </dialog>

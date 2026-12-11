@@ -167,9 +167,26 @@ body {
   stroke: var(--accent);
 }
 
+/* A time-lapse's new tables: the footprint is inked in. */
+.plan-canvas .building.rising {
+  animation: plan-rise 0.9s ease-out both;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes plan-rise {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .plan-canvas .building {
     transition: none;
+  }
+  .plan-canvas .building.rising {
+    animation: none;
   }
 }
 
@@ -1149,6 +1166,65 @@ h2 {
 
 .player-compare[hidden] {
   display: none;
+}
+
+/* Over time: the time-lapse and traffic ----------------------------------------------------------------- */
+
+.motion {
+  margin: 0 0 14px;
+  padding-bottom: 12px;
+  border-bottom: 1.5px dashed rgb(58 46 40 / 0.25);
+}
+
+.motion h2 {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+
+.motion .trip-item[hidden] {
+  display: none;
+}
+
+.motion .live-busy {
+  margin-bottom: 8px;
+}
+
+.traffic-list {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.traffic-list li {
+  display: flex;
+  gap: 10px;
+  padding: 2px 6px;
+  border-left: 3px solid #3f7f9a;
+  cursor: default;
+}
+
+.traffic-list li.slow {
+  border-left-color: var(--accent);
+}
+
+.traffic-list li:hover {
+  background: rgb(58 46 40 / 0.06);
+}
+
+.traffic-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.traffic-num {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+  white-space: nowrap;
 }
 
 /* Puzzles ----------------------------------------------------------------------------------------------- */

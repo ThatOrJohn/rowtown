@@ -35,6 +35,14 @@ export interface Trips {
   detach(): void;
   /** A new view is up: show the running trip on it. */
   attach(view: CityView): void;
+  /** End any trip (another show is starting). */
+  stop(): void;
+  /** The demo town's Postgres (a worker), shared with the time-lapse and traffic. */
+  live: LiveTown;
+  /** Make the demo town run live if it doesn't yet (seeding it the first time): true once it does. */
+  ensureLive(): Promise<boolean>;
+  /** The live town's catalog changed outside a trip (traffic's fix, say): read it again and redraw. */
+  refresh(): Promise<void>;
 }
 
 const LIVE_KEY = 'rowtown.live';
@@ -50,9 +58,13 @@ export interface TripsOptions {
   reducedMotion: boolean;
   /** The live demo town's catalog changed (an index added, a rebuild): redraw the demo town from it, quietly. */
   onDemoCatalog(catalog: Catalog): void;
+  /** A trip is starting: other shows (time-lapse, traffic) should end. */
+  onPlay(): void;
+  /** The live town is being rebuilt from scratch: anything running on it should stop. */
+  onRebuild(): void;
 }
 
-export function mountTrips({ reducedMotion, onDemoCatalog }: TripsOptions): Trips {
+export function mountTrips({ reducedMotion, onDemoCatalog, onPlay, onRebuild }: TripsOptions): Trips {
   let layout: CityLayout | null = null;
   let view: CityView | null = null;
   let trip: Trip | null = null;
@@ -132,6 +144,7 @@ export function mountTrips({ reducedMotion, onDemoCatalog }: TripsOptions): Trip
       return e instanceof Error ? e.message : String(e);
     }
     end();
+    onPlay();
     trip = next;
     scene = view.trip(trip);
     t = 0;
@@ -217,6 +230,7 @@ export function mountTrips({ reducedMotion, onDemoCatalog }: TripsOptions): Trip
   };
 
   const goLive = async (rebuild = false) => {
+    if (rebuild) onRebuild();
     liveState = 'opening';
     sayLive(null);
     end();
@@ -410,6 +424,15 @@ export function mountTrips({ reducedMotion, onDemoCatalog }: TripsOptions): Trip
         draw();
       }
     },
+    stop: end,
+    live,
+    async ensureLive() {
+      if (liveState === 'on') return true;
+      if (liveState === 'off') await goLive();
+      else while (liveState === 'opening') await new Promise((r) => setTimeout(r, 200));
+      return (liveState as string) === 'on';
+    },
+    refresh: refreshCity,
   };
 }
 

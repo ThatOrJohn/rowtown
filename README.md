@@ -13,8 +13,8 @@ shortcut.
 
 It's meant to be fun to look at first, then useful, then a good way to learn how Postgres actually works.
 
-> Status: early, and moving. The city, two art styles, opening your own database, query trips, a live demo town and
-> the first puzzle levels all work. See the [roadmap](#roadmap) for what's next.
+> Status: early, and moving. The city, two art styles, opening your own database, query trips, a live demo town,
+> the first puzzle levels, a time-lapse of migration history and live traffic all work. See the [roadmap](#roadmap) for what's next.
 
 Everything runs in the browser. There's no server, and nothing you open in Rowtown leaves your machine.
 
@@ -64,6 +64,31 @@ and the city is redrawn from it: a new column widens a building, a new foreign k
 A played UPDATE or DELETE is rolled back but leaves dead rows behind, and the health inspector says so until you
 VACUUM. "Rebuild the town" undoes every change.
 
+**Over time: history and traffic.** "Watch the town being built" replays the demo town's own migration history
+(`src/demo/migrations.ts`: 21 made-up but plausible migrations that end exactly at the seed's schema) and plays it as
+a time-lapse: each migration that changes the city is a frame, new tables rise while the rest stand, and a caption
+says what changed ("New road: orders → customers, dirt: no index on it yet", "Indexes on …: paves 2 dirt roads",
+"Torn down: wishlists"). Every frame is laid out on the plot of the whole history, so nothing moves but what the
+migration changed. "Play your migration history…" does the same for a folder of your own `.sql` files (Supabase,
+Flyway, Prisma, dbmate, goose, golang-migrate, sqitch or plain numbered files; down, undo and seed files are left
+out): they run in order on an empty PGlite in the worker, never on your database, one statement at a time, so a
+statement PGlite can't run (an extension it lacks) is skipped and named, and the rest still runs. Supabase's own
+`auth.users`, `storage.*` and roles get stand-ins when a migration mentions them. The replay knows each moment's
+shape but not its rows: heights are today's, from the database open now when it's the same one.
+
+"Send traffic through town" runs the marketplace's application workload (`src/traffic/workload.ts`, mostly lookups
+by key, a few on dirt roads, one rare report that reads every order line) in the live town, where
+`pg_stat_statements` counts it for real, and reads it back every two seconds with `sql/traffic.sql`. Each statement is
+a line from the dock to the tables it names; cars leave as often as it runs and drive as fast as it runs, slow ones
+(25 ms or more) in the warning colour, and the busiest buildings carry their share of the database's time. Index
+`order_items (sku)` while it runs and watch the throughput jump. For your own database, run `sql/traffic.sql` (it
+needs `pg_stat_statements`, on by default on Supabase, Neon and RDS) and paste the result in "Show your traffic…":
+one paste is averaged since the counters were reset; paste again later and you see what happened in between.
+
+```sh
+psql "$DATABASE_URL" -XAtf sql/traffic.sql > traffic.json
+```
+
 The **health inspector** in the panel lists what a city needs, each problem a button that points at its building:
 dirt roads (foreign keys with no index), unused indexes (never scanned since statistics were reset, and not
 enforcing anything), tables full of dead rows, tables with no primary key, and tables never analyzed. Small cases
@@ -104,9 +129,17 @@ Code map:
 - `src/live/`: the demo town's live Postgres. `town.ts` seeds it, plays a query under EXPLAIN ANALYZE inside a
   rolled-back transaction, runs changes and reads the catalog back; `worker.ts` runs that off the main thread;
   `client.ts` is the page's handle
+- `src/history/`: the time-lapse. `files.ts` puts a folder of migration files in running order, `split.ts` splits
+  them into statements (dollar quotes, nested comments, up halves), `replay.ts` runs them on an empty PGlite and
+  reads the catalog after each, and `timelapse.ts` turns those catalogs into frames on one plot, each with a sentence
+  on what changed. Pure apart from the replay
+- `src/traffic/`: traffic. `snapshot.ts` reads `sql/traffic.sql`'s output and turns one or two snapshots into rates,
+  `tables.ts` reads which tables a statement names, `traffic.ts` makes lines and cars (`trafficState(traffic, t)`,
+  like trips), and `workload.ts` is the demo town's application
 - `src/puzzles/`: the puzzle levels (query, goal, answer hash, hints, one solution) and judging a run against its
   goal. Pure; the live tests check that every level starts unsolved and that its solution solves it
-- `src/app/`: panel, legend, hover card, the importer, the trip list and player, the puzzle levels, and sharing
+- `src/app/`: panel, legend, hover card, the importer, the trip list and player, the puzzle levels, the time-lapse
+  and traffic players (`history.ts`, `traffic.ts`), and sharing
   (`poster.ts` draws the poster from the style's snapshot and the page's own signs); they read
   the layout and trips, never the style's internals
 
@@ -158,7 +191,8 @@ Pick a style in the panel, or with `?style=plan`; the last one picked is remembe
 
 - `mount(host, layout)`, which draws the city and returns a view the panel talks to: `pick` (what's under the
   pointer), `highlight` (a building and its roads), the district colours, `trip` (a scene that draws a trip's
-  state: routes, crates, scans, depots; tags come from `trips/tags.ts`, the same in every style), `viewpoint` (where
+  state: routes, crates, scans, depots; tags come from `trips/tags.ts`, the same in every style), `traffic` (a scene
+  that draws traffic's cars at any moment), `viewpoint` (where
   it's looking, so a redraw after a change keeps your view) and `dispose`
 - a legend: its own words and swatch for each fact a city shows (table, road, dirt road, index, extended
   statistics, row-level security, trigger, TOAST, and the health inspector's unused index, dead rows, no primary key
@@ -204,9 +238,8 @@ a style.
   taped off for an unused index, a heap of rubbish bags for dead rows, a boarded-up door for a missing primary key,
   and a surveyor's board with a question mark for a table never analyzed. *Done.* Open with `?tables=40` to see every
   kind on a synthetic city.
-- **Later, maybe:**
-  - Time-lapse of migration history
-  - Live traffic from `pg_stat_statements`
+- **M6 Over time.** A time-lapse of migration history (the demo town's own, or a folder of yours, replayed in
+  PGlite) and traffic from `pg_stat_statements` (live in the demo town, pasted for yours). *Done.*
 
 ## Hard problems to solve early
 

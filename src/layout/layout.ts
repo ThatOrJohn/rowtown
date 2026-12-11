@@ -33,6 +33,13 @@ export interface LayoutOptions {
   floorHeight?: number;
   /** Ground-floor lobby under the floors, so a one-floor table still stands up. */
   lobbyHeight?: number;
+  /**
+   * Where each table goes, from another layout (a time-lapse lays every moment out on the plot of the whole history,
+   * so nothing moves between frames). Used only if it places every table; otherwise tables are placed as usual.
+   */
+  cells?: Map<string, Cell>;
+  /** The ground to draw, if larger than this city's own (the whole history's). */
+  bounds?: Bounds;
 }
 
 const DEFAULTS = { pitch: 12, blockSize: 8, floorHeight: 0.36, lobbyHeight: 0.5 };
@@ -116,14 +123,17 @@ export function layoutCity(catalog: Catalog, options: LayoutOptions = {}): CityL
     wt.set(l.from, (wt.get(l.from) ?? 0) + 1);
   }
 
-  const cells = placeTables({
-    ids: [...byId.keys()],
-    schemaOf: (id) => byId.get(id)!.schema,
-    rowsOf: (id) => byId.get(id)!.rows,
-    inDeg: (id) => inDeg.get(id) ?? 0,
-    outDeg: (id) => outDeg.get(id) ?? 0,
-    weights,
-  });
+  const pinned = options.cells;
+  const cells = pinned && [...byId.keys()].every((id) => pinned.has(id))
+    ? new Map([...byId.keys()].map((id) => [id, pinned.get(id)!]))
+    : placeTables({
+        ids: [...byId.keys()],
+        schemaOf: (id) => byId.get(id)!.schema,
+        rowsOf: (id) => byId.get(id)!.rows,
+        inDeg: (id) => inDeg.get(id) ?? 0,
+        outDeg: (id) => outDeg.get(id) ?? 0,
+        weights,
+      });
 
   // Buildings.
   const maxIn = Math.max(1, ...inDeg.values());
@@ -194,7 +204,15 @@ export function layoutCity(catalog: Catalog, options: LayoutOptions = {}): CityL
     .sort((a, b) => b[1].length - a[1].length || cmp(a[0], b[0]))
     .map(([schema, cs], index) => ({ schema, cells: cs, index }));
 
-  const bounds = boundsOf([...cells.values()], pitch);
+  const own = boundsOf([...cells.values()], pitch);
+  const bounds = options.bounds
+    ? {
+        minX: Math.min(own.minX, options.bounds.minX),
+        maxX: Math.max(own.maxX, options.bounds.maxX),
+        minZ: Math.min(own.minZ, options.bounds.minZ),
+        maxZ: Math.max(own.maxZ, options.bounds.maxZ),
+      }
+    : own;
   const maxRows = Math.max(0, ...buildings.map((b) => b.rows));
 
   return {

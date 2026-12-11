@@ -28,4 +28,6 @@ export const C = {
   crate: '#e8a33c',
   miss: '#d9573f',
   scan: '#f2c94c',
+  /** Traffic: a statement's cars (slow ones in `miss`). */
+  car: '#3f7f9a',
 };

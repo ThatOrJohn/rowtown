@@ -11,7 +11,9 @@ import type { Building, CityLayout, Point, Road } from '../../layout/types';
 import { healthMarks } from '../../layout/health';
 import { LabelLayer, insetLeft } from '../shared/labels';
 import type { Project } from '../shared/labels';
-import type { CameraSnapshot, CityView, StyleOptions, TripScene } from '../style';
+import type { CameraSnapshot, CityView, StyleOptions, TrafficScene, TripScene } from '../style';
+import type { Traffic, TrafficState } from '../../traffic/traffic';
+import { trafficTags } from '../../traffic/traffic';
 import { C } from './palette';
 import type { Trip, TripState } from '../../trips/trip';
 import { tripTags } from '../../trips/tags';
@@ -59,7 +61,7 @@ class PlanView implements CityView {
   constructor(
     private host: HTMLElement,
     private layout: CityLayout,
-    options: StyleOptions, // only the viewpoint: nothing moves on its own here, so reduced motion changes nothing
+    options: StyleOptions, // the viewpoint, and new buildings to fade in: nothing else moves on its own here
   ) {
     this.root = svg('svg', { class: 'city-canvas plan-canvas', role: 'img', 'aria-label': `Site plan of ${layout.database}` });
     this.root.style.background = C.ground;
@@ -73,6 +75,8 @@ class PlanView implements CityView {
     this.routes = svg('g', { class: 'routes' }, this.world); // under the buildings, over the streets
     this.drawBuildings();
     this.drawLabels();
+    // A time-lapse's new tables: their footprints are inked in (app.css: .building.rising), the rest stand.
+    for (const id of options.rising ?? []) this.buildingEls.get(id)?.classList.add('rising');
 
     this.fit();
     const cam = options.viewpoint;
@@ -477,6 +481,60 @@ class PlanView implements CityView {
         }),
       );
       this.labels.place(this.project);
+    };
+
+    return {
+      draw,
+      dispose: () => {
+        g.remove();
+        this.labels.setTags([]);
+        this.labels.place(this.project);
+      },
+    };
+  }
+
+  traffic(traffic: Traffic): TrafficScene {
+    const g = svg('g', { class: 'traffic' }, this.world); // over the buildings
+    const byId = new Map(this.layout.buildings.map((b) => [b.id, b]));
+    const ink = { stroke: C.ink, 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke' };
+
+    // Each line, faint, as wide as it is busy: where the cars will run.
+    const lines = svg('g', { opacity: 0.35 }, g);
+    for (const line of traffic.lines) {
+      svg('polyline', {
+        points: line.path.map((p) => `${p.x},${p.z}`).join(' '),
+        fill: 'none',
+        stroke: line.slow ? C.miss : C.route,
+        'stroke-width': Math.min(0.9, 0.18 + 0.16 * Math.log10(1 + line.perSecond)),
+        'stroke-linejoin': 'round',
+        'stroke-linecap': 'round',
+      }, lines);
+    }
+    svg('rect', { x: traffic.dock.x - 1.2, y: traffic.dock.z - 0.7, width: 2.4, height: 1.4, rx: 0.2, fill: C.ink }, g);
+
+    const cars = svg('g', {}, g);
+    const pool: SVGRectElement[] = [];
+    const car = (k: number) => {
+      while (pool.length <= k) pool.push(svg('rect', { x: -0.42, y: -0.26, width: 0.84, height: 0.52, rx: 0.12, ...ink }, cars));
+      return pool[k];
+    };
+
+    this.labels.setTags(
+      trafficTags(traffic, this.layout).map((tag) => {
+        const b = tag.building ? byId.get(tag.building) : undefined;
+        return { tag, anchor: b ? { x: b.center.x, y: 0, z: b.center.z - b.depth / 2 - 0.3 } : { x: tag.at.x, y: 0, z: tag.at.z - 1.1 } };
+      }),
+    );
+    this.labels.place(this.project);
+
+    const draw = (state: TrafficState) => {
+      state.cars.forEach((c, k) => {
+        const el = car(k);
+        el.setAttribute('display', '');
+        el.setAttribute('transform', `translate(${c.x} ${c.z}) rotate(${(c.heading * 180) / Math.PI})`);
+        el.setAttribute('fill', c.slow ? C.miss : C.car);
+      });
+      for (let k = state.cars.length; k < pool.length; k++) pool[k].setAttribute('display', 'none');
     };
 
     return {

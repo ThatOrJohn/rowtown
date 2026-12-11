@@ -8,6 +8,9 @@ import type { PGlite } from '@electric-sql/pglite';
 import type { Catalog } from '../catalog/types';
 import { withoutIndexUse } from '../catalog/usage';
 import { SCHEMA, SEED_STEPS, SEED_VERSION } from '../demo/seed';
+import { parseTraffic } from '../traffic/snapshot';
+import type { TrafficSnapshot } from '../traffic/snapshot';
+import { pickStatement } from '../traffic/workload';
 import { answerHashSql, stripComments } from './sql';
 
 const MARK = `rowtown-seed:${SEED_VERSION}`;
@@ -79,11 +82,61 @@ export async function answerHash(db: PGlite, sql: string): Promise<string> {
   }
 }
 
-/** The town's catalog now, from the same query a real database runs (sql/catalog.sql). */
+/**
+ * The town's catalog now, from the same query a real database runs (sql/catalog.sql). pg_stat_statements' views
+ * live in their own schema, as on Supabase; they aren't part of the town.
+ */
 export async function catalog(db: PGlite, catalogSql: string): Promise<Catalog> {
   // PGlite has no background process to write out activity statistics (dead rows, scans): ask for it, so the
   // catalog sees what the last statements did.
   await db.query('SELECT pg_stat_force_next_flush()');
   const { rows } = await db.query<{ catalog: Catalog }>(catalogSql);
-  return withoutIndexUse({ ...rows[0].catalog, database: 'demo_town', generatedAt: 'live' });
+  const c = rows[0].catalog;
+  return withoutIndexUse({ ...c, database: 'demo_town', generatedAt: 'live', tables: c.tables.filter((t) => t.schema !== 'extensions') });
+}
+
+/**
+ * Count statements the way a hosted Postgres does: pg_stat_statements in a schema of its own, on the search path.
+ * The PGlite instance must have been created with the extension loaded.
+ */
+export async function countStatements(db: PGlite): Promise<void> {
+  await db.exec(`CREATE SCHEMA IF NOT EXISTS extensions;
+CREATE EXTENSION IF NOT EXISTS pg_stat_statements SCHEMA extensions;
+SET search_path TO public, extensions;`);
+}
+
+/** A small, seedable random source (mulberry32), so a test's workload is the same every run. */
+export function random(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Run the town's application workload (traffic/workload.ts) for about `budgetMs`. Reads only. */
+export async function work(db: PGlite, budgetMs: number, r: () => number = Math.random): Promise<{ calls: number; ms: number }> {
+  const t0 = performance.now();
+  let calls = 0;
+  do {
+    const s = pickStatement(r);
+    await db.query(s.sql, s.params(r));
+    calls++;
+  } while (performance.now() - t0 < budgetMs);
+  return { calls, ms: performance.now() - t0 };
+}
+
+/** What pg_stat_statements has counted, read with sql/traffic.sql (the query a real database runs). */
+export async function traffic(db: PGlite, trafficSql: string): Promise<TrafficSnapshot> {
+  const { rows } = await db.query<{ traffic: unknown }>(trafficSql);
+  const parsed = parseTraffic(JSON.stringify(rows[0].traffic));
+  if (!parsed.ok) throw new Error(parsed.error);
+  return { ...parsed.snapshot, database: 'demo_town' };
+}
+
+export async function trafficReset(db: PGlite): Promise<void> {
+  await db.query('SELECT pg_stat_statements_reset()');
 }

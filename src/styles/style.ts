@@ -5,6 +5,7 @@
 // database, only changes how it looks.
 
 import type { CityLayout } from '../layout/types';
+import type { Traffic, TrafficState } from '../traffic/traffic';
 import type { Trip, TripState } from '../trips/trip';
 
 export interface StyleOptions {
@@ -12,6 +13,12 @@ export interface StyleOptions {
   reducedMotion: boolean;
   /** Where a view of the same city was looking (CityView.viewpoint()), to look there again after a redraw. */
   viewpoint?: CameraSnapshot;
+  /**
+   * Buildings to raise with motion even when the rest of the city is drawn at once (reducedMotion): a time-lapse's
+   * new tables, built while the old ones stand. Ignored under the reader's own reduced-motion setting (the app
+   * leaves it out then).
+   */
+  rising?: string[];
 }
 
 /** A view's camera, opaque outside its style; a style ignores another style's snapshot. */
@@ -58,12 +65,20 @@ export interface CityView {
   snapshot(scale: number): Promise<HTMLCanvasElement>;
   /** Start showing a trip (a query's plan acted out); the scene draws it at any moment. One at a time. */
   trip(trip: Trip): TripScene;
+  /** Start showing traffic (pg_stat_statements acted out); the scene draws it at any moment. One at a time. */
+  traffic(traffic: Traffic): TrafficScene;
   dispose(): void;
 }
 
 /** A trip on a view: draw(state) shows it at one moment (the player calls it every frame, or on a scrub). */
 export interface TripScene {
   draw(state: TripState): void;
+  dispose(): void;
+}
+
+/** Traffic on a view: draw(state) shows its cars at one moment (the app calls it every frame). */
+export interface TrafficScene {
+  draw(state: TrafficState): void;
   dispose(): void;
 }
 

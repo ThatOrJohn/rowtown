@@ -10,6 +10,8 @@ import { mountPanel } from './app/panel';
 import { mountShare } from './app/share';
 import { decodeCatalog, isSharedCity } from './catalog/share';
 import { mountTrips } from './app/trips';
+import { mountHistory } from './app/history';
+import { mountTraffic } from './app/traffic';
 import { STYLES, styleById } from './styles';
 import type { CityView, Mount, Style } from './styles/style';
 
@@ -37,6 +39,9 @@ let showingDemo = false;
 let sharedShowing = false;
 const timings = { layoutMs: 0, mountMs: 0 };
 
+/** The notes the showing city was opened with, to show again after a time-lapse. */
+let showingNotes: string[] = [];
+
 const panel = mountPanel(host, { styles: STYLES, onStyle: (id) => setStyle(styleById(id)) });
 const trips = mountTrips({
   reducedMotion,
@@ -45,9 +50,44 @@ const trips = mountTrips({
     const changed = shape(catalog) !== shape(demoCatalog);
     demoCatalog = catalog;
     if (wasShowing) {
-      if (changed) openCatalog(catalog, [], { demo: true, quiet: true });
+      // During a time-lapse the town is only remembered: it's drawn again when the time-lapse ends.
+      if (changed && !timelapse.playing) openCatalog(catalog, [], { demo: true, quiet: true });
       else showing = catalog;
     }
+  },
+  onPlay() {
+    timelapse.stop();
+    traffic.stop();
+  },
+  onRebuild() {
+    traffic.stop();
+  },
+});
+const traffic = mountTraffic({
+  live: trips.live,
+  reducedMotion,
+  ensureLive: () => trips.ensureLive(),
+  onStart() {
+    trips.stop();
+    timelapse.stop();
+  },
+});
+const timelapse = mountHistory({
+  live: trips.live,
+  reducedMotion,
+  current: () => ({ catalog: showing ?? demoCatalog, demo: showingDemo }),
+  onStart() {
+    trips.stop();
+    traffic.stop();
+  },
+  show(next, rising, note) {
+    layout = next;
+    panel.setCity(next, [note]);
+    trips.setCity(next, false);
+    void mount(true, rising);
+  },
+  restore() {
+    if (showing) openCatalog(showing, showingNotes, { demo: showingDemo, quiet: true });
   },
 });
 
@@ -67,7 +107,7 @@ let mounting = 0;
  * Draw the current layout in the current style. The style's code loads on first use, so the old view stays up until
  * the new one can take its place.
  */
-async function mount(quiet = false) {
+async function mount(quiet = false, rising: string[] = []) {
   const token = ++mounting;
   let draw: Mount;
   try {
@@ -81,15 +121,17 @@ async function mount(quiet = false) {
   if (token !== mounting) return;
   delete host.dataset.failed;
   trips.detach();
+  traffic.detach();
   // A quiet redraw is the same town after a change: keep looking where you were.
   const viewpoint = quiet ? (view?.viewpoint() ?? undefined) : undefined;
   view?.dispose();
   document.body.dataset.style = style.id;
   const t = performance.now();
-  view = draw(host, layout, { reducedMotion: reducedMotion || quiet, viewpoint });
+  view = draw(host, layout, { reducedMotion: reducedMotion || quiet, viewpoint, rising: reducedMotion ? [] : rising });
   timings.mountMs = performance.now() - t;
   panel.attach(view, style);
   trips.attach(view);
+  traffic.attach(view);
   if (import.meta.env.DEV) {
     Object.assign(window, { rowtown: { layout, view, style: style.id, timings } });
     console.info(
@@ -123,14 +165,20 @@ function openCatalog(catalog: Catalog, notes: string[] = [], { demo = false, qui
     return `This catalog couldn't be laid out (${e instanceof Error ? e.message : String(e)}).`;
   }
   timings.layoutMs = performance.now() - t;
+  // Another city, or the same one again after a time-lapse: either way the time-lapse is over.
+  timelapse.abandon();
+  if (!quiet) traffic.stop();
   layout = next;
   showing = catalog;
+  showingNotes = notes;
   showingDemo = demo;
   sharedShowing = false;
   useDemo.textContent = 'Forget this database';
   useDemo.title = 'Forgets it in this browser and shows the demo town';
   panel.setCity(layout, notes);
   trips.setCity(layout, demo);
+  traffic.setCity(layout, demo);
+  timelapse.setCity(demo);
   void mount(quiet);
   return null;
 }
@@ -205,7 +253,7 @@ useDemo.addEventListener('click', () => {
   openCatalog(demoCatalog, [], { demo: true });
 });
 
-mountImporter({ open: openImported });
+mountImporter({ open: openImported, traffic: (text) => traffic.open(text) });
 
 // First city: a synthetic one if asked for, else a shared one, else the remembered database, else the demo town.
 if (synthetic > 0) openCatalog(syntheticCatalog(Math.min(1000, synthetic)));

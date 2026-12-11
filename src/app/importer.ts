@@ -4,15 +4,18 @@
 import catalogSql from '../../sql/catalog.sql?raw';
 import { parseCatalog } from '../catalog/parse';
 import type { Catalog } from '../catalog/types';
+import { parseTraffic } from '../traffic/snapshot';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
 export interface ImporterOptions {
   /** Draw this catalog. Returns an error to show, or null when the city is open. */
   open(catalog: Catalog, notes: string[]): string | null;
+  /** Show traffic (sql/traffic.sql's result, dropped or pasted here by mistake). Resolves to an error, or null. */
+  traffic?(text: string): Promise<string | null>;
 }
 
-export function mountImporter({ open }: ImporterOptions) {
+export function mountImporter({ open, traffic }: ImporterOptions) {
   const dialog = $<HTMLDialogElement>('importer');
   const form = $<HTMLFormElement>('importer-form');
   const text = $<HTMLTextAreaElement>('importer-text');
@@ -27,6 +30,18 @@ export function mountImporter({ open }: ImporterOptions) {
 
   /** Read, check and open; keeps the dialog up with the reason when it can't. */
   const tryOpen = (source: string): boolean => {
+    // The traffic query's result is drawn on the city, not as one.
+    if (traffic && parseTraffic(source).ok) {
+      showError(null);
+      text.value = '';
+      if (dialog.open) dialog.close();
+      void traffic(source).then((failed) => {
+        if (!failed) return;
+        showError(failed);
+        if (!dialog.open) dialog.showModal();
+      });
+      return true;
+    }
     const r = parseCatalog(source);
     if (!r.ok) {
       showError(r.error);

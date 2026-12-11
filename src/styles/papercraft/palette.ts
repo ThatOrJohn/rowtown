@@ -29,6 +29,8 @@ export const C = {
   /** Extended statistics: a surveyor's flag. */
   flag: '#4f9a62',
   crate: '#e8a33c',
+  /** Traffic: a statement's cars (a slow one's in highlightDirt). */
+  traffic: '#3e6d8e',
   /** Health: an idle elevator's dusty tissue and its tape, a boarded door, dead rows' bags, a surveyor's board. */
   dusty: '#857f76',
   tape: '#f0c43a',
