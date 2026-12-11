@@ -71,6 +71,11 @@ body {
   white-space: nowrap;
 }
 
+.label-layer.instant .building-label,
+.label-layer.instant .district-label {
+  transition: none;
+}
+
 .building-label.visible,
 .district-label.visible {
   opacity: 1;
@@ -363,11 +368,7 @@ h2 {
   font-variant-numeric: tabular-nums;
 }
 
-.problems {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px dashed rgb(58 46 40 / 0.3);
-}
+
 
 .problems ul {
   list-style: none;
@@ -428,18 +429,6 @@ h2 {
 .problem:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 1px;
-}
-
-.legend {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px dashed rgb(58 46 40 / 0.3);
-}
-
-.legend summary {
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
 }
 
 .legend-grid {
@@ -514,6 +503,139 @@ h2 {
   margin: 12px 0 0;
   font-size: 11px;
   color: var(--ink-soft);
+}
+
+/* Tools: one tab each ---------------------------------------------------------------------------------- */
+
+.panel > header .live {
+  margin: 12px 0 0;
+}
+
+.tools-tabs {
+  /* Stays at the top of the panel while a long tool scrolls under it (the panel's top padding is 16px). */
+  position: sticky;
+  top: -16px;
+  z-index: 1;
+  display: flex;
+  gap: 2px;
+  margin: 14px -18px 0;
+  padding: 0 14px;
+  background: var(--paper);
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1.5px solid var(--ink);
+}
+
+.tools-tabs button {
+  flex: none;
+  position: relative;
+  padding: 6px 8px 7px;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tools-tabs button[hidden] {
+  display: none;
+}
+
+.tools-tabs button:hover {
+  color: var(--ink);
+}
+
+/* The selected tab: ink and an underline (a border, so forced colours keep it), never colour alone. */
+.tools-tabs button[aria-selected='true'] {
+  color: var(--ink);
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: auto 4px -1.5px;
+    border-block-end: 3px solid var(--accent);
+  }
+}
+
+.tools-tabs button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+
+.tab-count {
+  display: inline-block;
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #f07b2a;
+  color: #fff;
+  font-size: 10.5px;
+  line-height: 15px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.tab-count[hidden] {
+  display: none;
+}
+
+/* A panel's sections take their room from a wrapper-free block; the lede under the tabs says what the tool is. */
+.tools-panel > section {
+  padding-top: 12px;
+}
+
+.tools-panel h2 {
+  margin: 0 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+
+/* The key: over the city's top-right corner, folded to its title when closed. */
+.key-card {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 4;
+  width: min(300px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+}
+
+.key-card:not([open]) {
+  width: auto;
+}
+
+.key-card summary {
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.key-card summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.key-body {
+  padding: 0 12px 12px;
+}
+
+.key-body .legend-grid {
+  margin-top: 0;
+}
+
+.districts[hidden] {
+  display: none;
 }
 
 /* Hover card ------------------------------------------------------------------------------------------ */
@@ -619,8 +741,10 @@ h2 {
     left: 12px;
     max-height: 42vh;
   }
-  .legend {
-    display: none;
+  .key-card {
+    top: 12px;
+    right: 12px;
+    max-height: 45vh;
   }
 }
 
@@ -814,16 +938,9 @@ h2 {
 
 /* Trips ------------------------------------------------------------------------------------------------- */
 
-.trips {
-  margin: 14px 0;
-  padding-block: 12px;
-  border-block: 1.5px dashed rgb(58 46 40 / 0.25);
-}
 
-.trips h2 {
-  margin: 0 0 8px;
-  font-size: 13px;
-}
+
+
 
 .trip-list {
   display: grid;
@@ -1170,16 +1287,9 @@ h2 {
 
 /* Over time: the time-lapse and traffic ----------------------------------------------------------------- */
 
-.motion {
-  margin: 0 0 14px;
-  padding-bottom: 12px;
-  border-bottom: 1.5px dashed rgb(58 46 40 / 0.25);
-}
 
-.motion h2 {
-  margin: 0 0 8px;
-  font-size: 13px;
-}
+
+
 
 .motion .trip-item[hidden] {
   display: none;
@@ -1229,16 +1339,9 @@ h2 {
 
 /* Puzzles ----------------------------------------------------------------------------------------------- */
 
-.puzzles {
-  margin: 0 0 14px;
-  padding-bottom: 12px;
-  border-bottom: 1.5px dashed rgb(58 46 40 / 0.25);
-}
 
-.puzzles h2 {
-  margin: 0 0 8px;
-  font-size: 13px;
-}
+
+
 
 .puzzle-list {
   display: grid;

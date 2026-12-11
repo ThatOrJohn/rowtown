@@ -193,7 +193,8 @@ Pick a style in the panel, or with `?style=plan`; the last one picked is remembe
   pointer), `highlight` (a building and its roads), the district colours, `trip` (a scene that draws a trip's
   state: routes, crates, scans, depots; tags come from `trips/tags.ts`, the same in every style), `traffic` (a scene
   that draws traffic's cars at any moment), `viewpoint` (where
-  it's looking, so a redraw after a change keeps your view) and `dispose`
+  it's looking, so a redraw after a change keeps your view), optionally `update` (show another city on the same
+  plot in place, as a time-lapse frame does: what stands stays, what's new rises) and `dispose`
 - a legend: its own words and swatch for each fact a city shows (table, road, dirt road, index, extended
   statistics, row-level security, trigger, TOAST, and the health inspector's unused index, dead rows, no primary key
   and never analyzed). The type makes every style cover every fact, so switching styles never hides one

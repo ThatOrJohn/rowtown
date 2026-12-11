@@ -56,6 +56,12 @@ export interface CityView {
    * free area, or, once the reader has moved, slide the view so what was centred in the free area stays centred.
    */
   reframe(): void;
+  /**
+   * Optional: show `layout` in place, as a redraw of this one drawn at once would, without building the city again.
+   * Only for the same plot (a time-lapse frame: same bounds, nothing moved): what is unchanged stays as it stands, what
+   * changed is redrawn, and `rising` go up. False if it can't, and then nothing changed: mount a new view instead.
+   */
+  update?(layout: CityLayout, rising: string[]): boolean;
   /** Where it's looking now, or null while it still frames the city by itself (never moved). */
   viewpoint(): CameraSnapshot | null;
   /**

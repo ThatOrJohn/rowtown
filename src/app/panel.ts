@@ -1,10 +1,10 @@
 // The side panel, legend and hover card. Data-driven; knows nothing about how the city is drawn.
 
 import { formatBytes, formatCount } from '../layout/scale';
-import { PROBLEM_KINDS } from '../layout/health';
+import { PROBLEM_KINDS, healthMarks } from '../layout/health';
 import type { Building, CityLayout, Problem } from '../layout/types';
 import { MEANINGS } from '../styles/style';
-import type { CityView, Style } from '../styles/style';
+import type { CityView, Meaning, Style } from '../styles/style';
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -39,6 +39,8 @@ export function mountPanel(host: HTMLElement, options: PanelOptions): Panel {
   let byId = new Map<string, Building>();
   const picker = renderPicker(options);
   mountCollapse(host, () => view);
+  mountTabs();
+  mountKey();
 
   // Hover card.
   const card = $('card');
@@ -87,7 +89,7 @@ export function mountPanel(host: HTMLElement, options: PanelOptions): Panel {
       current = null;
       card.hidden = true;
       picker(style.id);
-      renderLegend(style, next);
+      renderLegend(style, next, layout);
     },
   };
 }
@@ -160,6 +162,11 @@ function renderCity(layout: CityLayout, notes: string[], highlight: (id: string 
     : 'This catalog only shows foreign keys. Run the catalog query again to check index use, dead rows and ANALYZE too.';
   $('problems-note').textContent = note;
   $('problems-section').hidden = all.length === 0 && !note;
+  const major = all.filter((x) => x.p.severity === 'major').length;
+  const count = $('health-count');
+  count.textContent = String(major);
+  count.hidden = major === 0;
+  $('tab-health').setAttribute('aria-label', major ? `Health, ${major} finding${major === 1 ? '' : 's'}` : 'Health');
   renderRuler(layout);
 }
 
@@ -183,11 +190,32 @@ function renderPicker({ styles, onStyle }: PanelOptions): (id: string) => void {
   };
 }
 
-/** The keys: what each meaning looks like in this style, then the districts' colours. */
-function renderLegend(style: Style, view: CityView) {
+/** The meanings this city shows: the legend leaves out what isn't in town (no trigger anywhere, no trigger key). */
+function meaningsIn(layout: CityLayout): Set<Meaning> {
+  const has = new Set<Meaning>(['table']);
+  for (const r of layout.roads) has.add(r.indexed ? 'road' : 'dirtRoad');
+  for (const b of layout.buildings) {
+    if (b.elevators) has.add('index');
+    if (b.statistics.length) has.add('statistics');
+    if (b.rls) has.add('rls');
+    if (b.triggers) has.add('trigger');
+    if (b.toastBytes) has.add('toast');
+    const marks = healthMarks(b);
+    if (marks.idleElevators) has.add('unusedIndex');
+    if (marks.deadRows) has.add('deadRows');
+    if (marks.boarded) has.add('noPrimaryKey');
+    if (marks.unsurveyed) has.add('neverAnalyzed');
+  }
+  return has;
+}
+
+/** The keys: what each meaning in this city looks like in this style, then the districts' colours. */
+function renderLegend(style: Style, view: CityView, layout: CityLayout | null) {
   const keys = $('keys');
   keys.replaceChildren();
+  const shown = layout ? meaningsIn(layout) : new Set(MEANINGS);
   for (const m of MEANINGS) {
+    if (!shown.has(m)) continue;
     const { label, color } = style.legend[m];
     const li = el('li');
     const key = el('span', `key key-${m}`);
@@ -197,7 +225,10 @@ function renderLegend(style: Style, view: CityView) {
   }
   const districts = $('districts');
   districts.replaceChildren();
-  for (const s of view.districtSwatches()) {
+  const swatches = view.districtSwatches();
+  // One schema is no news: name schemas only when there are several to tell apart.
+  districts.hidden = swatches.length < 2;
+  for (const s of swatches) {
     const li = el('li');
     const key = el('span', 'key');
     key.style.background = s.color;
@@ -265,6 +296,99 @@ function fillCard(card: HTMLElement, b: Building, layout: CityLayout) {
     card.append(roads);
   }
   for (const p of b.problems) card.append(el('p', `card-problem ${p.severity}`, p.message));
+}
+
+const TAB_KEY = 'rowtown.tab';
+
+/**
+ * The tools, one tab each (the tabs pattern: a focusgroup tablist, hidden panels). A tab whose section has nothing to
+ * offer this city (data-section, hidden by its own module: no puzzles outside the demo, a clean bill of health) is
+ * hidden with it; if it was selected, the first tab is.
+ */
+function mountTabs() {
+  const list = $('tools-tabs');
+  const tabs = [...list.querySelectorAll<HTMLButtonElement>('button[data-panel]')];
+  const panelOf = (tab: HTMLElement) => $(tab.dataset.panel!);
+  const visible = () => tabs.filter((t) => !t.hidden);
+
+  const select = (tab: HTMLButtonElement, focus = false) => {
+    for (const t of tabs) {
+      const on = t === tab;
+      t.setAttribute('aria-selected', String(on));
+      t.toggleAttribute('focusgroupstart', on);
+      t.tabIndex = on ? 0 : -1;
+      panelOf(t).hidden = !on;
+    }
+    if (focus) tab.focus();
+    tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    localStorage.setItem(TAB_KEY, tab.id);
+  };
+  let chosen = false; // the reader picked a tab this visit
+  for (const t of tabs) {
+    t.addEventListener('click', () => ((chosen = true), select(t)));
+    // Selection follows focus: arrowing to a tab shows its tool.
+    t.addEventListener('focus', () => {
+      if (t.getAttribute('aria-selected') === 'true') return;
+      chosen = true;
+      select(t);
+    });
+  }
+
+  // focusgroup gives the tablist its roles and arrow keys where the browser has it. They are done by hand as well, so
+  // they work where it doesn't (or only in part): the roles are the ones focusgroup gives, and the arrows are handled
+  // here, their default (focusgroup's own move) prevented so a press never moves twice.
+  list.setAttribute('role', 'tablist');
+  for (const t of tabs) t.setAttribute('role', 'tab');
+  list.addEventListener('keydown', (e) => {
+    const shown = visible();
+    const from = e.target as HTMLButtonElement;
+    const k = shown.indexOf(from);
+    if (k < 0) return;
+    const to = { ArrowRight: k + 1, ArrowLeft: k - 1, Home: 0, End: shown.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    select(shown[(to + shown.length) % shown.length], true);
+  });
+
+  // Each panel is named by its tab.
+  for (const t of tabs) panelOf(t).setAttribute('aria-labelledby', t.id);
+
+  const sync = () => {
+    for (const t of tabs) {
+      const section = t.dataset.section ? $(t.dataset.section) : null;
+      if (section) t.hidden = section.hidden;
+    }
+    const current = tabs.find((t) => t.getAttribute('aria-selected') === 'true');
+    if (!current || current.hidden) select(tabs[0]);
+  };
+  const watch = new MutationObserver(sync);
+  for (const t of tabs) if (t.dataset.section) watch.observe($(t.dataset.section), { attributes: true, attributeFilter: ['hidden'] });
+  sync();
+  const saved = tabs.find((t) => t.id === localStorage.getItem(TAB_KEY));
+  select(saved && !saved.hidden ? saved : tabs[0]);
+  // A section can turn up later (puzzles once the demo shows): the saved tab is chosen when it does, unless the
+  // reader has picked one since.
+  if (saved?.hidden) {
+    const late = new MutationObserver(() => {
+      if (saved.hidden) return;
+      late.disconnect();
+      if (!chosen) select(saved);
+    });
+    late.observe(saved, { attributes: true, attributeFilter: ['hidden'] });
+  }
+}
+
+const KEY_OPEN = 'rowtown.keyOpen';
+
+/**
+ * The key to the city, over its top-right corner: open until the reader closes it (then it stays closed in this
+ * browser), and closed at first on a small screen, where it would cover the town.
+ */
+function mountKey() {
+  const key = $('key-card') as HTMLDetailsElement;
+  const saved = localStorage.getItem(KEY_OPEN);
+  key.open = saved === null ? !matchMedia('(max-width: 700px)').matches : saved === '1';
+  key.addEventListener('toggle', () => localStorage.setItem(KEY_OPEN, key.open ? '1' : '0'));
 }
 
 const COLLAPSED_KEY = 'rowtown.panelCollapsed';

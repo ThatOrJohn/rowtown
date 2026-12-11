@@ -43,7 +43,7 @@ import {
   prismFold,
 } from './kit/paperkit-3d.js';
 import type { Hinge, PaperTextures } from './kit/paperkit-3d.js';
-import type { Building, CityLayout, Point } from '../../layout/types';
+import type { Building, CityLayout, Point, Road } from '../../layout/types';
 import { healthMarks } from '../../layout/health';
 import type { HealthMarks } from '../../layout/health';
 import type { CameraSnapshot, CityView, StyleOptions, TrafficScene, TripScene } from '../style';
@@ -73,6 +73,19 @@ const rect = (x0: number, y0: number, x1: number, y1: number): Pt[] => [
   [x0, y1],
 ];
 
+/**
+ * What a building looks like on the plot: two buildings with the same key are drawn alike, so an update keeps one that
+ * stands. Its place in the town's importance (centrality, references) and its problems' wording only show in signs and
+ * the hover card, which are redrawn anyway; the problems that show on the building are its health marks.
+ */
+function buildingKey(b: Building): string {
+  const { centrality: _c, referencedBy: _rb, references: _r, problems: _p, ...look } = b;
+  return `b|${JSON.stringify([look, healthMarks(b)])}`;
+}
+
+/** A cone at a dirt road's driveway. */
+const coneKey = (road: Road) => `cone|${road.from}|${JSON.stringify([road.start.to, road.start.from])}`;
+
 class PapercraftView implements CityView {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -91,6 +104,18 @@ class PapercraftView implements CityView {
   private planned = new Map<string, number>();
   /** Buildings that rise even in a city drawn at once (a time-lapse's new tables). */
   private rising = new Set<string>();
+  /**
+   * The hinged pieces of each thing on the plot, by what it looks like (pieceKey): an update keeps those whose key
+   * stands and replaces the rest. `owner` is the key being built now.
+   */
+  private owned = new Map<string, Hinge[]>();
+  private owner = '';
+  /** The printed ground sheet and the paper beyond it. */
+  private ground: THREE.Mesh[] = [];
+  /** The ground's base card and washes, kept for reprinting the ground on the same plot. */
+  private groundBase: { key: string; canvas: HTMLCanvasElement } | null = null;
+  /** update() has been called: more are likely (worth keeping groundBase). */
+  private updated = false;
   private tissueMat!: THREE.Material;
   private started = performance.now();
   private buildingHinge = new Map<string, Hinge>();
@@ -139,7 +164,7 @@ class PapercraftView implements CityView {
     this.renderer.setSize(Math.max(1, host.clientWidth), Math.max(1, host.clientHeight), false);
     host.append(this.renderer.domElement);
 
-    this.labelLayer = new LabelLayer(host, 'papercraft');
+    this.labelLayer = new LabelLayer(host, 'papercraft', options.reducedMotion);
 
     this.paper = paperTextures(this.renderer, { color: C.stock, unitsPerTile: 6 });
     this.routeOk = paperMaterial({ color: C.highlight, map: this.paper.map });
@@ -187,8 +212,9 @@ class PapercraftView implements CityView {
     this.scene.add(this.routes, this.freezer.group);
     this.buildLightAndLens();
     lap('lights');
-    // Build what fits in the first frame now, so the city does not open empty.
-    this.buildSome(30);
+    // Build what fits in the first frame now, so the city does not open empty. A city drawn at once (a redraw of the
+    // one on screen, as in a time-lapse) is built whole, so its standing buildings never blink out and back.
+    this.buildSome(options.reducedMotion ? Infinity : 30);
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(host);
@@ -248,24 +274,9 @@ class PapercraftView implements CityView {
   // -------------------------------------------------------------------------------------------------------
   // The printed ground: districts, streets, driveways, lots
 
-  private printGround() {
-    const { bounds, pitch, blockSize } = this.layout;
-    const margin = pitch * 3;
-    const G = { x0: bounds.minX - margin, x1: bounds.maxX + margin, z0: bounds.minZ - margin, z1: bounds.maxZ + margin };
-    const gw = G.x1 - G.x0;
-    const gd = G.z1 - G.z0;
-    const ppu = Math.min(22, 8192 / Math.max(gw, gd));
-    const W = Math.round(gw * ppu);
-    const H = Math.round(gd * ppu);
-    const c = document.createElement('canvas');
-    c.width = W;
-    c.height = H;
-    const g = c.getContext('2d')!;
+  /** The ground's base card and soft washes (printGround), `W` by `H` pixels for a plot `gw` by `gd` units. */
+  private paintGroundBase(g: CanvasRenderingContext2D, W: number, H: number, gw: number, gd: number) {
     const rnd = P2.rng(20);
-    const X = (x: number) => (x - G.x0) * ppu;
-    const Z = (z: number) => (z - G.z0) * ppu;
-
-    // Base card and soft washes.
     g.fillStyle = C.ground;
     g.fillRect(0, 0, W, H);
     for (const [n0, r0, r1, a] of [
@@ -286,9 +297,51 @@ class PapercraftView implements CityView {
         g.fillRect(x - r, y - r, 2 * r, 2 * r);
       }
     }
+  }
+
+  private printGround() {
+    const { bounds, pitch, blockSize } = this.layout;
+    const margin = pitch * 3;
+    const G = { x0: bounds.minX - margin, x1: bounds.maxX + margin, z0: bounds.minZ - margin, z1: bounds.maxZ + margin };
+    const gw = G.x1 - G.x0;
+    const gd = G.z1 - G.z0;
+    const ppu = Math.min(22, 8192 / Math.max(gw, gd));
+    const W = Math.round(gw * ppu);
+    const H = Math.round(gd * ppu);
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const g = c.getContext('2d')!;
+    const X = (x: number) => (x - G.x0) * ppu;
+    const Z = (z: number) => (z - G.z0) * ppu;
+
+    // Base card and soft washes: the same for every city on this plot. A view that is being updated (a time-lapse)
+    // keeps a copy to start each reprint from, unless the print is too big to keep two of.
+    const baseKey = `${W}x${H}|${gw}x${gd}`;
+    if (this.groundBase?.key === baseKey) g.drawImage(this.groundBase.canvas, 0, 0);
+    else {
+      this.groundBase = null;
+      this.paintGroundBase(g, W, H, gw, gd);
+      if (this.updated && W * H <= 4096 * 4096) {
+        const copy = document.createElement('canvas');
+        copy.width = W;
+        copy.height = H;
+        copy.getContext('2d')!.drawImage(c, 0, 0);
+        this.groundBase = { key: baseKey, canvas: copy };
+      }
+    }
+
+    // Each torn line and strip draws its wobble from its own place on the plot, not from one sequence through the
+    // whole print: adding a table (a time-lapse frame) must not reshape every road drawn after it.
+    const at = (...v: number[]) => {
+      let h = 2166136261;
+      for (const x of v) h = Math.imul(h ^ Math.round(x * 100), 16777619);
+      return P2.rng((h >>> 0) || 1);
+    };
 
     // A torn line: wobbly, with the pale fibrous fringe of torn paper.
     const tornLine = (x0: number, z0: number, x1: number, z1: number, width = 0.16) => {
+      const rnd = at(x0, z0, x1, z1);
       const L = Math.hypot(x1 - x0, z1 - z0);
       const n = Math.max(2, Math.ceil(L / 0.2));
       g.beginPath();
@@ -307,6 +360,7 @@ class PapercraftView implements CityView {
     };
     // A strip with slightly ragged edges between two points, `w` wide, extended past both ends.
     const strip = (a: Point, b: Point, w: number, color: string, extend = 0) => {
+      const rnd = at(a.x, a.z, b.x, b.z, w);
       const L = Math.hypot(b.x - a.x, b.z - a.z) || 1;
       const ux = (b.x - a.x) / L;
       const uz = (b.z - a.z) / L;
@@ -448,6 +502,7 @@ class PapercraftView implements CityView {
     beyond.position.set(sheet.position.x, -0.02, sheet.position.z);
     beyond.receiveShadow = true;
     this.scene.add(sheet, beyond);
+    this.ground = [sheet, beyond];
 
     // District names, as overlay labels at each district's north-west corner (legibility first).
     for (const d of this.layout.districts) {
@@ -472,7 +527,12 @@ class PapercraftView implements CityView {
     return p.x * 0.55 + p.z * 0.85;
   }
 
-  private planBuildings() {
+  /**
+   * Plan the city's buildings (labels, pickers, tissues now) and queue the pieces still to build: all of them, or,
+   * given `standing` (an update), only those whose key isn't standing already (see plan for `now`).
+   */
+  private planBuildings(standing?: Set<string>, now?: (() => void)[]) {
+    const t0 = this.time; // rises are planned from now on the view's clock (an update comes long after it started)
     const nearest = Math.max(...this.layout.buildings.map((b) => this.nearness(b.center)));
     const order = [...this.layout.buildings].sort((a, b) => this.nearness(b.center) - this.nearness(a.center));
     const risingOrder = order.filter((x) => this.rising.has(x.id));
@@ -480,7 +540,7 @@ class PapercraftView implements CityView {
       // Nearest first, a ripple back through town; a building that is built late rises as soon as it is built. In a
       // city drawn at once, the few that rise go up one after another.
       const k = risingOrder.indexOf(b);
-      this.planned.set(b.id, this.options.reducedMotion && k >= 0 ? RISE_START + 0.15 * k : RISE_START + (nearest - this.nearness(b.center)) * RISE_PER_UNIT);
+      this.planned.set(b.id, t0 + (this.options.reducedMotion && k >= 0 ? RISE_START + 0.15 * k : RISE_START + (nearest - this.nearness(b.center)) * RISE_PER_UNIT));
 
       this.labelLayer.building(
         b,
@@ -504,10 +564,34 @@ class PapercraftView implements CityView {
       this.tissues.set(b.id, tissue);
       this.scene.add(tissue);
 
-      this.queue.push(() => this.buildBuilding(b));
+      const key = buildingKey(b);
+      if (!standing?.has(key)) this.plan(key, this.rising.has(b.id), () => this.buildBuilding(b), now);
     }
     for (const road of this.layout.roads) {
-      if (!road.indexed) this.queue.push(() => this.addCone(road.start.to, road.start.from, road.from));
+      if (road.indexed) continue;
+      const key = coneKey(road);
+      if (!standing?.has(key)) this.plan(key, this.rising.has(road.from), () => this.addCone(road.start.to, road.start.from, road.from), now);
+    }
+  }
+
+  /**
+   * Queue a piece, filing its hinges under `key`. In an update (`now` given) a piece that stands at once (it changed,
+   * it doesn't rise) goes on `now`, to be built before the next frame; one that rises waits on the queue, built a few
+   * a frame: it isn't seen until it rises, so the update stays short.
+   */
+  private plan(key: string, rises: boolean, build: () => void, now?: (() => void)[]) {
+    const run = () => this.own(key, build);
+    if (now && !rises) now.push(run);
+    else this.queue.push(run);
+  }
+
+  /** Build something, filing the hinges it raises under `key`. */
+  private own(key: string, build: () => void) {
+    this.owner = key;
+    try {
+      build();
+    } finally {
+      this.owner = '';
     }
   }
 
@@ -527,6 +611,11 @@ class PapercraftView implements CityView {
   /** Raise a hinge at `start` seconds on the view's clock (now, if that has passed). `id`: the building it belongs to. */
   private raise(h: Hinge, start: number, id: string) {
     this.freezer.add(h);
+    if (this.owner) {
+      const list = this.owned.get(this.owner);
+      if (list) list.push(h);
+      else this.owned.set(this.owner, [h]);
+    }
     if (this.options.reducedMotion && !this.rising.has(id)) h.reset(1);
     else h.set(1, Math.max(0, start - this.time));
   }
@@ -1174,6 +1263,67 @@ class PapercraftView implements CityView {
 
   // -------------------------------------------------------------------------------------------------------
   // CityView
+
+  update(layout: CityLayout, rising: string[]): boolean {
+    const was = this.layout;
+    const same = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b);
+    if (!this.options.reducedMotion || !same(was.bounds, layout.bounds) || was.pitch !== layout.pitch || was.blockSize !== layout.blockSize) return false;
+    if (was.floorHeight !== layout.floorHeight || was.lobbyHeight !== layout.lobbyHeight) return false;
+
+    this.highlight(null);
+    this.updated = true;
+    this.queue = [];
+    this.layout = layout;
+    this.rising = new Set(rising);
+
+    // What still stands as it was stays; the rest leaves the scene.
+    const keep = new Set([...layout.buildings.map(buildingKey), ...layout.roads.filter((r) => !r.indexed).map(coneKey)]);
+    const gone = new Set<Hinge>();
+    for (const [key, hinges] of this.owned) {
+      if (keep.has(key)) continue;
+      for (const h of hinges) {
+        gone.add(h);
+        this.scene.remove(h.group);
+      }
+      this.owned.delete(key);
+    }
+    this.freezer.remove(gone);
+    for (const [id, h] of this.buildingHinge) if (gone.has(h)) this.buildingHinge.delete(id);
+    for (const p of this.pickers) {
+      this.scene.remove(p);
+      p.geometry.dispose();
+    }
+    this.pickers = [];
+    for (const t of this.tissues.values()) {
+      this.scene.remove(t);
+      t.geometry.dispose();
+    }
+    this.tissues.clear();
+    this.planned.clear();
+
+    // The ground is printed again (roads paved, lots added), with its district names on a new sign layer.
+    for (const m of this.ground) {
+      this.scene.remove(m);
+      m.geometry.dispose();
+      const mat = m.material as THREE.MeshLambertMaterial;
+      mat.map?.dispose();
+      mat.normalMap?.dispose();
+      mat.dispose();
+    }
+    this.labelLayer.dispose();
+    this.labelLayer = new LabelLayer(this.host, 'papercraft', true);
+    this.printGround();
+
+    // Signs, pickers and tissues for every building; paper only for what's new or changed (it rises if new).
+    // Framed by itself (never moved): frame the city as it is now, as a new view would.
+    if (!this.moved) this.fitCamera();
+
+    const now: (() => void)[] = [];
+    this.planBuildings(new Set([...this.owned.keys()]), now);
+    for (const run of now) run();
+    this.labelLayer.place(this.project);
+    return true;
+  }
 
   async snapshot(scale: number): Promise<HTMLCanvasElement> {
     const [w, h] = [this.host.clientWidth, this.host.clientHeight];

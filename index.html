@@ -35,16 +35,12 @@
         <fieldset class="style-picker" id="style-picker" hidden>
           <legend>Style</legend>
         </fieldset>
-      </header>
-
-      <section class="trips" aria-labelledby="trips-title">
-        <h2 id="trips-title">Trips: queries acted out</h2>
         <div class="live" id="live" hidden>
           <div class="live-off" id="live-off">
             <button type="button" class="live-start" id="live-start">Run the town for real</button>
             <p class="live-note">
               Builds the demo town's 1.8 million rows in a Postgres inside this browser (PGlite), about 20 s the first
-              time. Then queries run live, and fixes change the city.
+              time. Then queries, traffic and puzzles run live, and your fixes change the city.
             </p>
           </div>
           <div class="live-busy" id="live-busy" hidden>
@@ -57,6 +53,19 @@
           </div>
           <p class="importer-error" id="live-error" role="alert" hidden></p>
         </div>
+      </header>
+
+      <div class="tools-tabs" id="tools-tabs" focusgroup="tablist nomemory" aria-label="Tools">
+        <button type="button" id="tab-trips" data-panel="tools-trips" aria-selected="true" focusgroupstart>Trips</button>
+        <button type="button" id="tab-motion" data-panel="tools-motion" aria-selected="false">Over time</button>
+        <button type="button" id="tab-puzzles" data-panel="tools-puzzles" data-section="puzzles" aria-selected="false" hidden>Puzzles</button>
+        <button type="button" id="tab-health" data-panel="tools-health" data-section="problems-section" aria-selected="false" hidden>Health <span class="tab-count" id="health-count" hidden></span></button>
+      </div>
+
+      <div class="tools-panel" id="tools-trips" role="tabpanel" aria-labelledby="tab-trips">
+
+      <section class="trips" aria-labelledby="trips-title">
+        <h2 id="trips-title">Queries acted out: each one's plan drives through town, table by table.</h2>
         <ul class="trip-list" id="trip-list"></ul>
         <form class="live-sql" id="live-sql" hidden>
           <label class="field-label" for="live-sql-text">Your SQL on the demo town</label>
@@ -69,9 +78,12 @@
         </form>
         <button type="button" class="link-button" id="open-plan">Play your own query plan…</button>
       </section>
+      </div>
+
+      <div class="tools-panel" id="tools-motion" role="tabpanel" aria-labelledby="tab-motion" hidden>
 
       <section class="motion" aria-labelledby="motion-title">
-        <h2 id="motion-title">Over time: history and traffic</h2>
+        <h2 id="motion-title">The town over time: its migrations replayed, and the traffic it carries.</h2>
         <ul class="trip-list">
           <li class="trip-item" id="history-demo-item" hidden>
             <div class="trip-head"><button type="button" class="trip-play" id="history-demo" aria-pressed="false">Watch the town being built</button></div>
@@ -94,30 +106,40 @@
           <button type="button" class="link-button" id="open-traffic">Show your traffic from pg_stat_statements…</button>
         </div>
       </section>
+      </div>
+
+      <div class="tools-panel" id="tools-puzzles" role="tabpanel" aria-labelledby="tab-puzzles" hidden>
 
       <section class="puzzles" id="puzzles" aria-labelledby="puzzles-title" hidden>
-        <h2 id="puzzles-title">Puzzles: change the town, not the query</h2>
+        <h2 id="puzzles-title">Change the town, not the query.</h2>
         <p class="live-note" id="puzzles-off">Run the town for real to play. Each level is a delivery you may not
           change; add indexes and statistics with your own SQL until it meets its goal.</p>
         <ol class="puzzle-list" id="puzzle-list"></ol>
       </section>
+      </div>
+
+      <div class="tools-panel" id="tools-health" role="tabpanel" aria-labelledby="tab-health" hidden>
 
       <section aria-labelledby="problems-title" class="problems" id="problems-section" hidden>
-        <h2 id="problems-title">Health inspector</h2>
+        <h2 id="problems-title">The health inspector's findings. Point at one to find it in town.</h2>
         <p class="problems-minor" id="problems-note"></p>
         <div id="problems"></div>
       </section>
+      </div>
 
-      <details class="legend" open>
-        <summary>How to read the city</summary>
+    </aside>
+
+    <details class="key-card" id="key-card">
+      <summary>How to read the city</summary>
+      <div class="key-body">
         <div class="legend-grid">
           <figure class="ruler" id="ruler" aria-label="Height scale"></figure>
           <ul class="keys" id="keys"></ul>
           <ul class="keys districts" id="districts" aria-label="Schemas"></ul>
         </div>
-      </details>
-      <p class="hint" id="hint"></p>
-    </aside>
+        <p class="hint" id="hint"></p>
+      </div>
+    </details>
 
     <div class="card" id="card" role="status" hidden></div>
 

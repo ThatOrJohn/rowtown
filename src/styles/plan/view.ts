@@ -67,7 +67,7 @@ class PlanView implements CityView {
     this.root.style.background = C.ground;
     host.append(this.root);
     this.world = svg('g', {}, this.root);
-    this.labels = new LabelLayer(host, 'plan');
+    this.labels = new LabelLayer(host, 'plan', options.reducedMotion);
 
     this.drawDefs();
     this.drawGround();
@@ -86,6 +86,8 @@ class PlanView implements CityView {
       this.apply();
     }
     this.listen();
+    // Signs now, not a frame later: a redraw of the same city must not show it without them for a frame.
+    this.labels.place(this.project);
     this.resizeObserver = new ResizeObserver(() => {
       if (!this.moved) this.fit();
       else this.apply();

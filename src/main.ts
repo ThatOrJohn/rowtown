@@ -84,7 +84,7 @@ const timelapse = mountHistory({
     layout = next;
     panel.setCity(next, [note]);
     trips.setCity(next, false);
-    void mount(true, rising);
+    if (!redraw(rising)) void mount(true, rising);
   },
   restore() {
     if (showing) openCatalog(showing, showingNotes, { demo: showingDemo, quiet: true });
@@ -102,6 +102,8 @@ function shape(c: Catalog): string {
 
 /** Bumped by each mount: a style still loading when another mount starts draws nothing. */
 let mounting = 0;
+/** A mount is waiting for its style's code: the view up now is about to go. */
+let loading = false;
 
 /**
  * Draw the current layout in the current style. The style's code loads on first use, so the old view stays up until
@@ -110,15 +112,20 @@ let mounting = 0;
 async function mount(quiet = false, rising: string[] = []) {
   const token = ++mounting;
   let draw: Mount;
+  loading = true;
   try {
     draw = await style.load();
   } catch (e) {
     console.error(e);
     // Most likely a new version went up since this page loaded, and its old pieces are gone.
-    if (token === mounting) host.dataset.failed = 'The city couldn’t be drawn: reload the page to get the latest version.';
+    if (token === mounting) {
+      loading = false;
+      host.dataset.failed = 'The city couldn’t be drawn: reload the page to get the latest version.';
+    }
     return;
   }
   if (token !== mounting) return;
+  loading = false;
   delete host.dataset.failed;
   trips.detach();
   traffic.detach();
@@ -138,6 +145,24 @@ async function mount(quiet = false, rising: string[] = []) {
       `[rowtown] ${style.id}, ${layout.buildings.length} tables: layout ${timings.layoutMs.toFixed(0)} ms, mount ${timings.mountMs.toFixed(0)} ms`,
     );
   }
+}
+
+/**
+ * Show the current layout on the view already up, in place, if it can (a time-lapse frame: same plot, the standing
+ * buildings untouched); false if a new view must be mounted. Not while one is loading: that one would replace it.
+ */
+function redraw(rising: string[]): boolean {
+  if (!view?.update || loading) return false;
+  trips.detach();
+  traffic.detach();
+  const t = performance.now();
+  const done = view.update(layout, reducedMotion ? [] : rising);
+  if (done) timings.mountMs = performance.now() - t;
+  panel.attach(view, style);
+  trips.attach(view);
+  traffic.attach(view);
+  if (import.meta.env.DEV && done) Object.assign(window, { rowtown: { layout, view, style: style.id, timings } });
+  return done;
 }
 
 function setStyle(next: Style) {

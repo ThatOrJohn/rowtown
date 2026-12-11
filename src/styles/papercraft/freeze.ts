@@ -146,6 +146,13 @@ export class Freezer {
     this.stats.meshes = this.group.children.length;
   }
 
+  /** Stop watching these hinges (they are leaving the scene); baked ones are thawed first, so none stays drawn. */
+  remove(gone: Set<Hinge>) {
+    if (gone.size === 0) return;
+    if (this.frozen.some((h) => gone.has(h))) this.thaw();
+    this.live = this.live.filter((e) => !gone.has(e.h));
+  }
+
   /** Put every frozen piece back on its hinge and drop the baked meshes. */
   thaw() {
     this.clear();

@@ -44,11 +44,17 @@ export class LabelLayer {
   private focused: Set<string> | null = null;
   private tagEls = new Map<string, HTMLElement>();
   private tags: { tag: TripTag; anchor: Anchor; el: HTMLElement }[] = [];
+  private instant: boolean;
 
-  /** `flavour` is a class on the layer, for a style's own label look (.label-layer.<flavour> in CSS). */
-  constructor(host: HTMLElement, flavour: string) {
+  /**
+   * `flavour` is a class on the layer, for a style's own label look (.label-layer.<flavour> in CSS). `instant`: a
+   * redraw of a city already on screen, so the signs that show at the first placing appear at once instead of fading
+   * in (later ones still fade).
+   */
+  constructor(host: HTMLElement, flavour: string, instant = false) {
     this.el = document.createElement('div');
-    this.el.className = `label-layer ${flavour}`;
+    this.el.className = `label-layer ${flavour}${instant ? ' instant' : ''}`;
+    this.instant = instant;
     this.el.setAttribute('aria-hidden', 'true');
     host.append(this.el);
   }
@@ -168,6 +174,12 @@ export class LabelLayer {
       label.el.classList.toggle('visible', visible);
       label.el.style.translate = `${Math.round(p.x)}px ${Math.round(p.y)}px`;
       if (visible && !label.district) placed.push(box);
+    }
+    if (this.instant) {
+      // Commit the first placing without transitions, then let later changes fade as usual.
+      this.instant = false;
+      void this.el.offsetWidth;
+      this.el.classList.remove('instant');
     }
   }
 
