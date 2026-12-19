@@ -4,7 +4,7 @@
 
 **[Open the demo town](https://thatorjohn.github.io/rowtown/)** · [User guide](docs/guide.md) · [Development](docs/development.md) · [Roadmap](docs/roadmap.md)
 
-![A query scans 874,000 rows in the papercraft city to find 35 matching order lines](docs/rowtown.jpg)
+![A query scans 874,000 rows in the papercraft city to find 35 matching order lines](public/rowtown.jpg)
 
 ## Take your first trip
 

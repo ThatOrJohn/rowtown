@@ -78,6 +78,10 @@ The [Pages workflow](../.github/workflows/pages.yml) runs the default tests,
 builds with the configured base path, and publishes `dist/` on pushes to `main`
 or a manual run.
 
+Files in `public/` (the sitemap and the share image) are copied to the site as they are.
+The sitemap, canonical link, and Open Graph tags in `index.html` name
+`https://thatorjohn.github.io/rowtown/`, so update them if the site moves.
+
 To preview the repository path locally, run the following and open
 [localhost:4173/rowtown/](http://localhost:4173/rowtown/).
 
