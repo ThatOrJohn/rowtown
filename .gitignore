@@ -4,3 +4,6 @@ dist
 
 # Tools kept on this machine only (see the DEV hook in src/main.ts)
 src/print-local/
+
+# Agent trace logs
+*-trace.jsonl
