@@ -5,6 +5,7 @@ import { syntheticCatalog } from './catalog/synthetic';
 import type { Catalog } from './catalog/types';
 import { layoutCity } from './layout/layout';
 import type { CityLayout } from './layout/types';
+import { mountArrival } from './app/arrival';
 import { mountImporter } from './app/importer';
 import { mountPanel } from './app/panel';
 import { mountShare } from './app/share';
@@ -42,9 +43,14 @@ const timings = { layoutMs: 0, mountMs: 0 };
 /** The notes the showing city was opened with, to show again after a time-lapse. */
 let showingNotes: string[] = [];
 
+/** Settles when the first city is up: a trip asked for before then waits for it. */
+let drawn!: () => void;
+const firstCity = new Promise<void>((resolve) => (drawn = resolve));
+
 const panel = mountPanel(host, { styles: STYLES, onStyle: (id) => setStyle(styleById(id)) });
 const trips = mountTrips({
   reducedMotion,
+  onOpenDatabase: () => document.getElementById('open-db')!.click(),
   onDemoCatalog(catalog) {
     const wasShowing = showing === demoCatalog;
     const changed = shape(catalog) !== shape(demoCatalog);
@@ -89,6 +95,15 @@ const timelapse = mountHistory({
   restore() {
     if (showing) openCatalog(showing, showingNotes, { demo: showingDemo, quiet: true });
   },
+});
+
+const arrival = mountArrival({
+  async onTrip() {
+    await firstCity;
+    trips.playDemo('q3');
+  },
+  onOpen: () => document.getElementById('open-db')!.click(),
+  onChange: () => view?.reframe(),
 });
 
 /**
@@ -139,6 +154,7 @@ async function mount(quiet = false, rising: string[] = []) {
   panel.attach(view, style);
   trips.attach(view);
   traffic.attach(view);
+  drawn();
   if (import.meta.env.DEV) {
     Object.assign(window, { rowtown: { layout, view, style: style.id, timings } });
     console.info(
@@ -200,6 +216,7 @@ function openCatalog(catalog: Catalog, notes: string[] = [], { demo = false, qui
   sharedShowing = false;
   useDemo.textContent = 'Forget this database';
   useDemo.title = 'Forgets it in this browser and shows the demo town';
+  arrival.setCity(demo);
   panel.setCity(layout, notes);
   trips.setCity(layout, demo);
   traffic.setCity(layout, demo);
@@ -260,6 +277,12 @@ function openHome(notes: string[] = []) {
   if (remembered) localStorage.removeItem(CATALOG_KEY); // unreadable: forget it
   useDemo.hidden = true;
   openCatalog(demoCatalog, notes, { demo: true });
+}
+
+// The player opens over the city's lower edge, whoever it plays for: frame the city in the room it leaves.
+const makeRoom = new MutationObserver(() => view?.reframe());
+for (const id of ['player', 'lapse', 'traffic-bar']) {
+  makeRoom.observe(document.getElementById(id)!, { attributes: true, attributeFilter: ['hidden'] });
 }
 
 mountShare({

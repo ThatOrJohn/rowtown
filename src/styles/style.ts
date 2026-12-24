@@ -53,8 +53,9 @@ export interface CityView {
   /** District colours, in layout district order. */
   districtSwatches(): LegendSwatch[];
   /**
-   * The room the side panel takes (CSS --city-inset-left) changed, as when it folds: frame the city again in the new
-   * free area, or, once the reader has moved, slide the view so what was centred in the free area stays centred.
+   * The room the page takes from the city's edges (CSS --city-inset-*) changed, as when the panel folds or the player
+   * opens: frame the city again in the new free area, or, once the reader has moved, only slide it sideways so what
+   * was centred in the free area stays centred. A style may ease there, unless motion is reduced.
    */
   reframe(): void;
   /**

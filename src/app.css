@@ -1,15 +1,82 @@
+/* Overpass, after the lettering of American road signs: a city's signs, and the page around it (fonts/OFL.txt). */
+@font-face {
+  font-family: 'Overpass';
+  src: url('./fonts/overpass-latin-ext.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: 'Overpass';
+  src: url('./fonts/overpass-latin.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+  /* All of Latin but the middle dot (U+00B7), which has no width in Overpass: the next font in line draws it. */
+  unicode-range: U+0000-00B6, U+00B8-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/*
+ * The room the page takes from the city's edges. Registered as lengths, so scripts read them in px whatever they're
+ * written in (styles/shared/labels.ts: insets).
+ */
+@property --city-inset-left {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+@property --city-inset-top {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+@property --city-inset-bottom {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
 :root {
   --paper: #f7f4ed;
   --table: #e2dfd7;
   --ink: #3a2e28;
-  --ink-soft: #6f6157;
+  --ink-soft: #6a5c52;
   --accent: #e2684c;
+  /* The accent, dark enough to read as text. */
+  --accent-ink: #9f3e26;
+  /* A lit window: the one thing to press. */
+  --lit: #f6cb62;
+  --lit-bright: #ffdc85;
+  --rule: rgb(58 46 40 / 0.18);
   --dirt: #b9875a;
   --road: #5d5651;
-  --font: 'Avenir Next', 'Avenir', 'Nunito', 'Segoe UI', system-ui, sans-serif;
+  --font: 'Overpass', 'Avenir Next', 'Segoe UI', system-ui, sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --shadow: 0 1px 0 rgb(50 44 56 / 0.08), 0 6px 18px -6px rgb(50 44 56 / 0.32);
+  --glide: cubic-bezier(0.22, 1, 0.36, 1);
   font-family: var(--font);
   color: var(--ink);
+
+  --city-inset-left: 340px;
+  --city-inset-top: 0px;
+  --city-inset-bottom: 0px;
+}
+
+/* The city frames itself in the whole viewport while the panel is folded. */
+:root.panel-collapsed {
+  --city-inset-left: 0px;
+}
+
+/* A player is up: the city makes room for it. */
+:root:has(.player:not([hidden])) {
+  --city-inset-top: 92px; /* a trip's dock, north of town, clear of the map's controls */
+  --city-inset-bottom: 150px;
+}
+
+:root[data-arrival] {
+  --city-inset-left: clamp(25rem, 41vw, 42rem);
+  --city-inset-top: 0px;
+  --city-inset-bottom: 0px;
 }
 
 * {
@@ -29,7 +96,6 @@ body {
 #city {
   position: fixed;
   inset: 0;
-  --city-inset-left: 340px;
 }
 
 .city-canvas {
@@ -43,7 +109,7 @@ body {
   content: attr(data-failed);
   position: absolute;
   top: 50%;
-  left: calc(50% + var(--city-inset-left, 0px) / 2);
+  left: calc(50% + var(--city-inset-left) / 2);
   transform: translate(-50%, -50%);
   padding: 8px 14px;
   border: 1.5px solid var(--ink);
@@ -207,14 +273,19 @@ body[data-style='plan'] {
   position: fixed;
   top: 16px;
   left: 16px;
+  display: flex;
+  flex-direction: column;
   width: min(320px, calc(100vw - 32px));
-  max-height: calc(100vh - 32px);
-  overflow: auto;
-  padding: 16px 18px 14px;
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
   background: var(--paper);
   border: 1.5px solid var(--ink);
   border-radius: 6px;
   box-shadow: var(--shadow);
+}
+
+.panel > header {
+  padding: 14px 18px 0;
 }
 
 .panel-top {
@@ -223,9 +294,6 @@ body[data-style='plan'] {
   gap: 6px;
 }
 
-.panel-top .eyebrow {
-  flex: 1;
-}
 
 .panel-icon {
   display: grid;
@@ -254,42 +322,26 @@ body[data-style='plan'] {
   transition: transform 0.15s ease;
 }
 
-/* The city frames itself in the whole viewport while the panel is folded. */
-#city.panel-collapsed {
-  --city-inset-left: 0px;
-}
-
 /* Collapsed: only the top row and the town's name stay. */
-.panel.collapsed {
-  overflow: hidden;
-}
-
 .panel.collapsed > :not(header),
 .panel.collapsed header > :not(.panel-top, h1) {
   display: none;
 }
 
 .panel.collapsed h1 {
-  margin-bottom: 0;
+  margin-bottom: 14px;
 }
 
 .panel.collapsed #panel-toggle svg {
   transform: rotate(180deg);
 }
 
-.eyebrow {
-  margin: 0;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--accent);
-}
-
-h1 {
-  margin: 2px 0 4px;
+.panel h1 {
+  margin: 10px 0 3px;
   font-size: 22px;
   line-height: 1.1;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
 }
 
 h2 {
@@ -299,9 +351,12 @@ h2 {
 
 .style-picker {
   display: flex;
-  margin: 10px 0 0;
+  margin: 0;
   padding: 0;
   border: 0;
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: var(--shadow);
 }
 
 .style-picker[hidden] {
@@ -330,10 +385,12 @@ h2 {
 }
 
 .style-option span {
-  display: block;
-  padding: 4px 8px;
+  display: grid;
+  place-items: center;
+  min-height: 36px;
+  padding: 4px 12px;
   border: 1.5px solid var(--ink);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   text-align: center;
   background: transparent;
@@ -344,11 +401,11 @@ h2 {
 }
 
 .style-option:first-of-type span {
-  border-radius: 4px 0 0 4px;
+  border-radius: 6px 0 0 6px;
 }
 
 .style-option:last-of-type span {
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 6px 6px 0;
 }
 
 .style-option input:checked + span {
@@ -367,8 +424,6 @@ h2 {
   color: var(--ink-soft);
   font-variant-numeric: tabular-nums;
 }
-
-
 
 .problems ul {
   list-style: none;
@@ -507,19 +562,12 @@ h2 {
 
 /* Tools: one tab each ---------------------------------------------------------------------------------- */
 
-.panel > header .live {
-  margin: 12px 0 0;
-}
-
 .tools-tabs {
-  /* Stays at the top of the panel while a long tool scrolls under it (the panel's top padding is 16px). */
-  position: sticky;
-  top: -16px;
-  z-index: 1;
+  flex: none;
   display: flex;
   gap: 2px;
-  margin: 14px -18px 0;
-  padding: 0 14px;
+  margin-top: 14px;
+  padding: 0 10px;
   background: var(--paper);
   overflow-x: auto;
   scrollbar-width: none;
@@ -529,7 +577,7 @@ h2 {
 .tools-tabs button {
   flex: none;
   position: relative;
-  padding: 6px 8px 7px;
+  padding: 7px 8px 9px;
   border: 0;
   background: none;
   color: var(--ink-soft);
@@ -571,7 +619,7 @@ h2 {
   padding: 0 4px;
   border-radius: 8px;
   background: #f07b2a;
-  color: #fff;
+  color: var(--ink);
   font-size: 10.5px;
   line-height: 15px;
   text-align: center;
@@ -582,52 +630,95 @@ h2 {
   display: none;
 }
 
-/* A panel's sections take their room from a wrapper-free block; the lede under the tabs says what the tool is. */
-.tools-panel > section {
-  padding-top: 12px;
+/* The tool scrolls between the tabs and the foot of the panel. */
+.tools-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(58 46 40 / 0.3) transparent;
+  padding: 14px 18px 16px;
 }
 
 .tools-panel h2 {
-  margin: 0 0 10px;
-  font-size: 12px;
-  font-weight: 600;
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 500;
   line-height: 1.4;
   color: var(--ink-soft);
 }
 
-/* The key: over the city's top-right corner, folded to its title when closed. */
-.key-card {
+/* Over the city's top-right corner: how it's drawn, and the key, folded to its title when closed. */
+.map-tools {
   position: fixed;
   top: 16px;
   right: 16px;
   z-index: 4;
-  width: min(300px, calc(100vw - 32px));
-  max-height: calc(100vh - 32px);
-  overflow: auto;
-  background: var(--paper);
-  border: 1.5px solid var(--ink);
-  border-radius: 6px;
-  box-shadow: var(--shadow);
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
 }
 
-.key-card:not([open]) {
-  width: auto;
+.key-card {
+  position: relative;
 }
 
 .key-card summary {
-  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: var(--shadow);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
+  list-style: none;
   cursor: pointer;
+}
+
+.key-card summary::-webkit-details-marker {
+  display: none;
+}
+
+.key-card summary::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin: -3px 2px 0 10px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+
+.key-card[open] summary::after {
+  margin-top: 4px;
+  rotate: 225deg;
+}
+
+.key-card summary:hover {
+  background: #fffdf6;
 }
 
 .key-card summary:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: -2px;
+  outline-offset: 2px;
 }
 
 .key-body {
-  padding: 0 12px 12px;
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(300px, calc(100vw - 32px));
+  max-height: calc(100dvh - 76px);
+  overflow: auto;
+  padding: 12px;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: var(--shadow);
 }
 
 .key-body .legend-grid {
@@ -731,23 +822,6 @@ h2 {
   line-height: 1.35;
 }
 
-@media (max-width: 700px) {
-  #city {
-    --city-inset-left: 0px;
-  }
-  .panel {
-    top: auto;
-    bottom: 12px;
-    left: 12px;
-    max-height: 42vh;
-  }
-  .key-card {
-    top: 12px;
-    right: 12px;
-    max-height: 45vh;
-  }
-}
-
 /* Opening a database ------------------------------------------------------------------------------------ */
 
 .town-notes {
@@ -759,8 +833,62 @@ h2 {
 .source {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
-  margin-top: 8px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+/* A paper button: ink on paper, and the one that matters lit like a window. */
+.button {
+  padding: 0.7rem 1.15rem;
+  border: 1.5px solid var(--ink);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.button.small {
+  padding: 6px 11px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.button:hover {
+  background: #fffdf6;
+}
+
+.button.go {
+  background: var(--lit);
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.button.go:hover {
+  background: var(--lit-bright);
+}
+
+.button:active {
+  translate: 0 1px;
+}
+
+.button.go:active {
+  translate: 0 2px;
+  box-shadow: none;
+}
+
+.button:focus-visible,
+.home:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 3px;
+}
+
+.button[hidden] {
+  display: none;
 }
 
 .link-button {
@@ -768,12 +896,17 @@ h2 {
   border: 0;
   background: none;
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-ink);
   text-decoration: underline;
-  text-underline-offset: 2px;
+  text-decoration-color: rgb(159 62 38 / 0.4);
+  text-underline-offset: 3px;
   cursor: pointer;
+}
+
+.link-button:hover {
+  text-decoration-color: currentColor;
 }
 
 .link-button:focus-visible {
@@ -888,7 +1021,7 @@ h2 {
   margin-top: 6px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-ink);
   text-decoration: underline;
   cursor: pointer;
 }
@@ -938,32 +1071,33 @@ h2 {
 
 /* Trips ------------------------------------------------------------------------------------------------- */
 
-
-
-
-
 .trip-list {
   display: grid;
-  gap: 10px;
-  margin: 0 0 8px;
+  margin: 0 0 14px;
   padding: 0;
   list-style: none;
 }
 
+.trip-item {
+  position: relative;
+  padding: 12px 0 13px 38px;
+  border-top: 1px solid var(--rule);
+}
+
 .trip-empty {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--ink-soft);
 }
 
 .trip-play,
 .trip-fix {
-  padding: 3px 9px;
+  padding: 5px 11px;
   border: 1.5px solid var(--ink);
   border-radius: 4px;
   background: transparent;
   color: var(--ink);
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   text-align: left;
   cursor: pointer;
@@ -971,21 +1105,66 @@ h2 {
 
 .trip-play::before,
 .trip-fix::before {
-  content: '▶ ';
+  content: '▶\FE0E\00A0' / '';
   font-size: 9px;
   vertical-align: 1px;
 }
 
+.trip-play:hover,
+.trip-fix:hover {
+  background: #fffdf6;
+}
+
+/* In a list, the title is the button, with a play disc in the margin; the story under it presses it too. */
+.trip-head .trip-play {
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font-size: 15px;
+  line-height: 1.25;
+}
+
+.trip-head .trip-play::before {
+  content: '';
+  position: absolute;
+  top: 10px;
+  left: 0;
+  width: 27px;
+  height: 27px;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  background:
+    conic-gradient(from 60deg at 100% 50%, transparent 0 180deg, var(--ink) 180deg 240deg, transparent 240deg) 9.5px 50% / 9px 11px no-repeat,
+    var(--paper);
+}
+
+.trip-head .trip-play:hover::before {
+  background-color: var(--lit);
+}
+
+/* Playing: two bars on a lit disc. */
+.trip-head .trip-play[aria-pressed='true']::before {
+  background:
+    linear-gradient(90deg, var(--ink) 0 3px, transparent 3px 6px, var(--ink) 6px) 50% 50% / 9px 10px no-repeat,
+    var(--lit);
+}
+
+.trip-head .trip-play:focus-visible {
+  border-radius: 3px;
+}
+
 .trip-fix {
-  margin-top: 4px;
-  border-style: dashed;
+  margin-top: 10px;
   font-weight: 600;
 }
 
 .trip-play[aria-pressed='true'],
 .trip-fix[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--lit);
+}
+
+.trip-head .trip-play[aria-pressed='true'] {
+  background: none;
 }
 
 .trip-play:focus-visible,
@@ -1000,14 +1179,15 @@ h2 {
 .trip-story,
 .trip-fix-says {
   margin: 4px 0 0;
-  font-size: 12px;
-  line-height: 1.4;
+  font-size: 13px;
+  line-height: 1.45;
+  text-wrap: pretty;
   color: var(--ink-soft);
 }
 
 .trip-sql {
-  margin-top: 4px;
-  font-size: 11px;
+  margin-top: 8px;
+  font-size: 12px;
 }
 
 .trip-sql summary {
@@ -1029,11 +1209,11 @@ h2 {
 .player {
   position: fixed;
   bottom: 16px;
-  left: calc(var(--city-inset-left, 340px) + 16px);
+  left: calc(var(--city-inset-left) + 16px);
   right: 16px;
   max-width: 720px;
   margin-inline: auto;
-  padding: 10px 14px 12px;
+  padding: 12px 16px 14px;
   border: 1.5px solid var(--ink);
   border-radius: 8px;
   background: var(--paper);
@@ -1045,10 +1225,24 @@ h2 {
   display: none;
 }
 
-@media (max-width: 700px) {
-  .player {
-    left: 16px;
-  }
+.player-say {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 3.2em;
+  margin: 4px 0 10px;
+}
+
+.player-say .player-caption {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+}
+
+.player-say .button {
+  flex: none;
+  padding: 0.55rem 0.9rem;
+  font-size: 14px;
 }
 
 .player-head {
@@ -1069,7 +1263,12 @@ h2 {
 }
 
 .player-close {
-  padding: 0 4px;
+  align-self: center;
+  min-width: 28px;
+  min-height: 28px;
+  margin: -4px -6px -4px 0;
+  padding: 0;
+  border-radius: 4px;
   border: 0;
   background: none;
   font-size: 18px;
@@ -1081,8 +1280,9 @@ h2 {
 .player-caption {
   min-height: 2.8em;
   margin: 6px 0 8px;
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1.4;
+  text-wrap: pretty;
 }
 
 .player-caption[data-tone='miss'] {
@@ -1101,7 +1301,8 @@ h2 {
 }
 
 .player-controls button {
-  min-width: 64px;
+  min-width: 72px;
+  min-height: 32px;
   padding: 4px 10px;
   border: 1.5px solid var(--ink);
   border-radius: 4px;
@@ -1119,8 +1320,14 @@ h2 {
 }
 
 .player-controls select {
+  min-height: 32px;
+  padding: 0 4px;
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--ink);
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 /* Tags on the map: what is working where. */
@@ -1184,11 +1391,13 @@ h2 {
 /* Live town --------------------------------------------------------------------------------------------- */
 
 .live {
-  margin-bottom: 10px;
+  flex: none;
+  padding: 12px 18px 14px;
+  border-top: 1.5px solid var(--ink);
 }
 
 .live-start {
-  padding: 4px 10px;
+  padding: 6px 12px;
   border: 1.5px solid var(--ink);
   border-radius: 4px;
   background: var(--ink);
@@ -1199,6 +1408,10 @@ h2 {
   cursor: pointer;
 }
 
+.live-start:hover {
+  background: #54443b;
+}
+
 .live-start:focus-visible,
 .live-sql textarea:focus-visible {
   outline: 2px solid var(--accent);
@@ -1206,7 +1419,7 @@ h2 {
 }
 
 .live-note {
-  margin: 4px 0 0;
+  margin: 6px 0 0;
   font-size: 12px;
   line-height: 1.4;
   color: var(--ink-soft);
@@ -1236,7 +1449,8 @@ h2 {
 
 .live-on[hidden],
 .live-busy[hidden],
-.live-off[hidden] {
+.live-off[hidden],
+.live[hidden] {
   display: none;
 }
 
@@ -1245,7 +1459,7 @@ h2 {
 }
 
 .live-sql textarea {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 11.5px;
   resize: vertical;
 }
@@ -1276,8 +1490,9 @@ h2 {
   margin: -2px 0 8px;
   padding: 5px 8px;
   border-radius: 4px;
-  background: rgb(63 154 90 / 0.12);
-  font-size: 12px;
+  background: rgb(63 154 90 / 0.16);
+  font-size: 14px;
+  font-weight: 600;
   line-height: 1.4;
 }
 
@@ -1286,10 +1501,6 @@ h2 {
 }
 
 /* Over time: the time-lapse and traffic ----------------------------------------------------------------- */
-
-
-
-
 
 .motion .trip-item[hidden] {
   display: none;
@@ -1339,13 +1550,8 @@ h2 {
 
 /* Puzzles ----------------------------------------------------------------------------------------------- */
 
-
-
-
-
 .puzzle-list {
   display: grid;
-  gap: 12px;
   margin: 8px 0 0;
   padding: 0;
   list-style: none;
@@ -1354,13 +1560,15 @@ h2 {
 
 .puzzle {
   counter-increment: level;
+  padding: 12px 0 14px;
+  border-top: 1px solid var(--rule);
 }
 
 .puzzle-head {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: 15px;
 }
 
 .puzzle-title::before {
@@ -1378,8 +1586,8 @@ h2 {
 }
 
 .puzzle-goal {
-  margin: 4px 0 6px;
-  font-size: 12px;
+  margin: 6px 0 8px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -1425,3 +1633,362 @@ h2 {
   line-height: 1.4;
 }
 
+/* Welcome ----------------------------------------------------------------------------------------------- */
+
+/* The first visit: a headline on the paper beside the city, before any of the tools (app/arrival.ts). */
+.defs {
+  position: absolute;
+}
+
+.wordmark {
+  display: block;
+  aspect-ratio: 416 / 100;
+  overflow: visible;
+}
+
+.home {
+  flex: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  cursor: pointer;
+}
+
+.home:disabled {
+  cursor: default;
+}
+
+.home .wordmark {
+  width: 104px;
+}
+
+/* Too small for windows. */
+.mark-windows {
+  opacity: var(--mark-windows, 1);
+}
+
+.home {
+  --mark-windows: 0;
+}
+
+.arrival {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  gap: 1.75rem;
+  overflow-y: auto; /* a very short window, or a page zoomed a long way in */
+  scrollbar-width: none;
+  padding: 2rem clamp(1.5rem, 5vw, 5rem);
+  pointer-events: none; /* the city behind it turns under the pointer */
+}
+
+.arrival-say,
+.arrival-do {
+  width: calc(var(--city-inset-left) - clamp(1.5rem, 5vw, 5rem));
+}
+
+.arrival :is(h1, p, .wordmark, button, a) {
+  pointer-events: auto;
+}
+
+.arrival .wordmark {
+  width: clamp(9rem, 17vw, 16rem);
+  filter: drop-shadow(1.5px 2px 0 rgb(58 46 40 / 0.28));
+}
+
+.arrival h1 {
+  margin: 1.6rem 0 1rem;
+  font-size: clamp(2.25rem, 1rem + 3.6vw, 4.5rem);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.arrival-lede {
+  max-width: 30em;
+  margin: 0;
+  font-size: clamp(1.0625rem, 0.9rem + 0.45vw, 1.3125rem);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.arrival-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.arrival-note {
+  max-width: 30em;
+  margin: 1.1rem 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.arrival-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.25rem;
+  margin: 0.6rem 0 0;
+}
+
+.arrival .link-button {
+  font-size: 0.9375rem;
+}
+
+.arrival-hint {
+  position: absolute;
+  right: 1.5rem;
+  bottom: 1.25rem;
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+.for-touch {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .for-mouse {
+    display: none;
+  }
+  .for-touch {
+    display: inline;
+  }
+}
+
+:root:not([data-arrival]) .arrival,
+:root[data-arrival] :is(.panel, .map-tools, .player) {
+  display: none;
+}
+
+/* The welcome slides off to the side the tools come in from, while the city glides across (CityView.reframe). */
+@media (prefers-reduced-motion: no-preference) {
+  .arrival,
+  .panel,
+  .map-tools {
+    transition:
+      opacity 0.35s,
+      translate 0.6s var(--glide),
+      display 0.35s;
+    transition-behavior: allow-discrete;
+  }
+
+  :root:not([data-arrival]) .arrival {
+    opacity: 0;
+    translate: -3rem 0;
+  }
+
+  @starting-style {
+    :root:not([data-arrival]) .panel {
+      opacity: 0;
+      translate: -2rem 0;
+    }
+    :root:not([data-arrival]) .map-tools {
+      opacity: 0;
+    }
+  }
+
+  .player {
+    transition:
+      opacity 0.25s,
+      translate 0.45s var(--glide);
+
+    @starting-style {
+      opacity: 0;
+      translate: 0 1.5rem;
+    }
+  }
+}
+
+/* Small screens ------------------------------------------------------------------------------------------ */
+
+/* Not enough height for a tool to scroll between the header and the foot: the whole panel scrolls. */
+@media (max-width: 700px), (max-height: 620px) {
+  .panel:not(.collapsed) {
+    display: block;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .tools-panel {
+    overflow: visible;
+  }
+  .tools-tabs {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+}
+
+@media (max-width: 700px) {
+  :root {
+    --city-inset-left: 0px;
+    --city-inset-top: 56px;
+    --city-inset-bottom: 46dvh;
+  }
+  :root.panel-collapsed {
+    --city-inset-bottom: 96px;
+  }
+  :root:has(.player:not([hidden])) {
+    --city-inset-bottom: 200px;
+  }
+  :root[data-arrival] {
+    --city-inset-left: 0px;
+    --city-inset-top: 15.5rem;
+    --city-inset-bottom: 13.5rem;
+  }
+
+  /* A sheet along the bottom; it steps aside for the player. */
+  .panel {
+    inset: auto 0 0;
+    width: auto;
+    max-height: 46dvh;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-width: 1.5px 0 0;
+    border-radius: 12px 12px 0 0;
+  }
+  :root:has(.player:not([hidden])) .panel {
+    display: none;
+  }
+  .player {
+    left: 12px;
+    right: 12px;
+    bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  }
+  .player-say {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .player-say .player-caption {
+    flex-basis: 100%;
+  }
+  .player-say .button {
+    flex: 1;
+  }
+  .map-tools {
+    top: 12px;
+    right: 12px;
+    gap: 8px;
+  }
+
+  .arrival {
+    justify-content: space-between;
+    padding: 1.25rem 1.25rem max(1rem, env(safe-area-inset-bottom, 0px));
+  }
+  .arrival-say,
+  .arrival-do {
+    width: auto;
+  }
+  .arrival h1 {
+    margin: 1rem 0 0.6rem;
+  }
+  .arrival-actions .button {
+    flex: 1 1 100%;
+  }
+  .arrival-note {
+    margin-top: 0.8rem;
+    font-size: 0.875rem;
+  }
+  .arrival-hint {
+    display: none;
+  }
+}
+
+/* A small city can't carry full-size signs. */
+@media (max-width: 700px) {
+  .building-label {
+    padding: 2px 6px 3px;
+  }
+  .building-label .name {
+    font-size: 11px;
+  }
+  .building-label .rows {
+    font-size: 10px;
+  }
+}
+
+/* A phone on its side. */
+@media (min-width: 701px) and (max-height: 620px) {
+  .arrival {
+    gap: 1rem;
+    padding-block: 1rem;
+  }
+  .arrival .wordmark {
+    width: 8rem;
+  }
+  .arrival h1 {
+    margin: 0.8rem 0 0.5rem;
+    font-size: 2rem;
+  }
+  .arrival-lede {
+    font-size: 1rem;
+    line-height: 1.35;
+  }
+  .arrival .button {
+    font-size: 0.9375rem;
+  }
+  .arrival :is(.arrival-note, .arrival-hint) {
+    display: none;
+  }
+}
+
+/* A short phone: keep the city in the picture. */
+@media (max-width: 700px) and (max-height: 720px) {
+  :root[data-arrival] {
+    --city-inset-top: 13.5rem;
+    --city-inset-bottom: 11rem;
+  }
+  .arrival {
+    padding-block: 0.9rem 0.5rem;
+  }
+  .arrival .wordmark {
+    width: 7.5rem;
+  }
+  .arrival h1 {
+    margin: 0.7rem 0 0.4rem;
+    font-size: 2rem;
+  }
+  .arrival-lede {
+    font-size: 1rem;
+    line-height: 1.35;
+  }
+  .arrival-note {
+    display: none;
+  }
+}
+
+/* Fingers need bigger targets than a pointer does. */
+@media (pointer: coarse) {
+  .button,
+  .button.small,
+  .trip-fix,
+  .live-start,
+  .tools-tabs button,
+  .style-option span,
+  .key-card summary,
+  .player-controls :is(button, select),
+  .importer button {
+    min-height: 44px;
+  }
+  .panel-icon,
+  .player-close {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .player-close {
+    margin: -12px -14px -10px 0;
+  }
+  .link-button {
+    padding-block: 10px;
+  }
+  .trip-sql summary {
+    padding-block: 8px;
+  }
+}

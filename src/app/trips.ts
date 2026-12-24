@@ -35,6 +35,8 @@ export interface Trips {
   detach(): void;
   /** A new view is up: show the running trip on it. */
   attach(view: CityView): void;
+  /** Play one of the demo town's queries, as its button in the list would. */
+  playDemo(id: string): void;
   /** End any trip (another show is starting). */
   stop(): void;
   /** The demo town's Postgres (a worker), shared with the time-lapse and traffic. */
@@ -60,11 +62,13 @@ export interface TripsOptions {
   onDemoCatalog(catalog: Catalog): void;
   /** A trip is starting: other shows (time-lapse, traffic) should end. */
   onPlay(): void;
+  /** The reader wants to open their own database (offered once a query and its fix have both played). */
+  onOpenDatabase(): void;
   /** The live town is being rebuilt from scratch: anything running on it should stop. */
   onRebuild(): void;
 }
 
-export function mountTrips({ reducedMotion, onDemoCatalog, onPlay, onRebuild }: TripsOptions): Trips {
+export function mountTrips({ reducedMotion, onDemoCatalog, onPlay, onOpenDatabase, onRebuild }: TripsOptions): Trips {
   let layout: CityLayout | null = null;
   let view: CityView | null = null;
   let trip: Trip | null = null;
@@ -83,6 +87,11 @@ export function mountTrips({ reducedMotion, onDemoCatalog, onPlay, onRebuild }: 
   const scrub = $<HTMLInputElement>('player-scrub');
   const speedSel = $<HTMLSelectElement>('player-speed');
   const compare = $('player-compare');
+  const nextButton = $<HTMLButtonElement>('player-next');
+  /** What to do once this trip is over, offered in the player when it ends. */
+  let next: { label: string; go(): void } | null = null;
+  /** The button that asked for the coming trip goes away with it: the keyboard moves to the player once it's up. */
+  let focusPlayer = false;
   /** The last run of each demo query, with and without its fix: what a run is compared with. */
   const runs = new Map<string, TripWork>();
   const runKey = (id: string, withFix: boolean) => `${id}|${withFix}`;
@@ -98,6 +107,7 @@ export function mountTrips({ reducedMotion, onDemoCatalog, onPlay, onRebuild }: 
     if (caption.textContent !== text) caption.textContent = text;
     caption.dataset.tone = c?.tone ?? 'info';
     toggle.textContent = playing ? 'Pause' : t >= trip.duration ? 'Replay' : 'Play';
+    nextButton.hidden = !next || t < trip.duration;
   };
 
   const tick = (now: number) => {
@@ -127,8 +137,21 @@ export function mountTrips({ reducedMotion, onDemoCatalog, onPlay, onRebuild }: 
     scene?.dispose();
     scene = null;
     trip = null;
+    next = null;
     player.hidden = true;
     for (const b of document.querySelectorAll('.trip-list button[aria-pressed], .puzzle-list button[aria-pressed]')) b.setAttribute('aria-pressed', 'false');
+  };
+
+  /** The demo query's own buttons in the list (it's rendered again whenever the town changes). */
+  const listButton = (id: string, which: '.trip-play' | '.trip-fix') =>
+    document.querySelector<HTMLButtonElement>(`#trip-list [data-query="${id}"] ${which}`);
+
+  /** After a demo query, the same one with its fix; after that, a database of your own. */
+  const nextAfter = (run?: RunTag): typeof next => {
+    const fix = run && DEMO_QUERIES.find((q) => q.id === run.id)?.fix;
+    if (!fix) return null;
+    if (run.withFix) return { label: 'Open your own database', go: onOpenDatabase };
+    return { label: `Now ${fix.label.replace(/^With /, 'with ')}`, go: () => listButton(run.id, '.trip-fix')?.click() };
   };
 
   /**
@@ -137,19 +160,23 @@ export function mountTrips({ reducedMotion, onDemoCatalog, onPlay, onRebuild }: 
    */
   const play = async (plan: unknown, name: string, button?: HTMLElement, run?: RunTag): Promise<string | null> => {
     if (!layout || !view) return 'No city to play it on yet.';
-    let next: Trip;
+    let built: Trip;
     try {
-      next = buildTrip(plan, layout, { title: name });
+      built = buildTrip(plan, layout, { title: name });
     } catch (e) {
       return e instanceof Error ? e.message : String(e);
     }
     end();
     onPlay();
-    trip = next;
+    trip = built;
     scene = view.trip(trip);
     t = 0;
+    next = nextAfter(run);
+    nextButton.textContent = next?.label ?? '';
     title.textContent = name;
     player.hidden = false;
+    if (focusPlayer) toggle.focus();
+    focusPlayer = false;
     if (trip.missing.length) {
       title.textContent = `${name} (not in this city: ${trip.missing.join(', ')})`;
     }
@@ -189,12 +216,18 @@ export function mountTrips({ reducedMotion, onDemoCatalog, onPlay, onRebuild }: 
   });
   scrub.addEventListener('input', () => {
     if (!trip) return;
+    // Read it first: pausing redraws, which puts the slider back where the trip was.
+    const to = (Number(scrub.value) / 1000) * trip.duration;
     setPlaying(false);
-    t = (Number(scrub.value) / 1000) * trip.duration;
+    t = to;
     draw();
   });
   speedSel.addEventListener('change', () => (speed = Number(speedSel.value) || 1));
   $('player-close').addEventListener('click', end);
+  nextButton.addEventListener('click', () => {
+    focusPlayer = true;
+    next?.go();
+  });
 
   // The live town: off (recorded plans), opening (seeding the first time), or on (queries run for real).
   const live = new LiveTown();
@@ -303,6 +336,7 @@ export function mountTrips({ reducedMotion, onDemoCatalog, onPlay, onRebuild }: 
     const on = liveState === 'on';
     for (const q of DEMO_QUERIES) {
       const li = el('li', 'trip-item');
+      li.dataset.query = q.id;
       const head = el('div', 'trip-head');
       const run = el('button', 'trip-play', q.title);
       run.type = 'button';
@@ -423,6 +457,11 @@ export function mountTrips({ reducedMotion, onDemoCatalog, onPlay, onRebuild }: 
         scene = view.trip(trip);
         draw();
       }
+    },
+    playDemo(id) {
+      $('tab-trips').click();
+      focusPlayer = true;
+      listButton(id, '.trip-play')?.click();
     },
     stop: end,
     live,

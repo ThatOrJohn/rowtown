@@ -9,7 +9,7 @@
 
 import type { Building, CityLayout, Point, Road } from '../../layout/types';
 import { healthMarks } from '../../layout/health';
-import { LabelLayer, insetLeft } from '../shared/labels';
+import { LabelLayer, insetLeft, insets } from '../shared/labels';
 import type { Project } from '../shared/labels';
 import type { CameraSnapshot, CityView, PrintRequest, PrintScene, StyleOptions, TrafficScene, TripScene } from '../style';
 import type { Traffic, TrafficState } from '../../traffic/traffic';
@@ -246,7 +246,8 @@ class PlanView implements CityView {
 
   private drawLabels() {
     const { pitch } = this.layout;
-    for (const d of this.layout.districts) {
+    // One schema is no news, as in the legend: its name would only crowd the signs.
+    for (const d of this.layout.districts.length > 1 ? this.layout.districts : []) {
       const first = [...d.cells].sort((a, b) => a.j - b.j || a.i - b.i)[0];
       this.labels.district(d.schema, { x: (first.i - 0.5) * pitch + 0.5, y: 0, z: (first.j - 0.5) * pitch + 0.5 });
     }
@@ -258,23 +259,23 @@ class PlanView implements CityView {
 
   private project: Project = (a) => ({ x: this.ox + a.x * this.s, y: this.oy + a.z * this.s });
 
-  /** Fit the whole town into the area right of the panel. */
+  /** Fit the whole town into the area the page leaves free. */
   private fit() {
     const w = this.host.clientWidth;
     const h = this.host.clientHeight;
     if (w === 0 || h === 0) return;
-    const inset = insetLeft(this.host);
+    const { left: inset, top: above, bottom } = insets(this.host);
     this.inset = inset;
     // North of town leaves room for a trip's dock (trips/trip.ts puts it there).
     const { bounds: b, pitch } = this.layout;
     const bounds = { ...b, minZ: b.minZ - pitch * 0.7 };
     const bw = bounds.maxX - bounds.minX;
     const bh = bounds.maxZ - bounds.minZ;
-    const top = 40; // room for the northmost signs
-    this.s = Math.min(((w - inset) * 0.9) / bw, ((h - top) * 0.9) / bh);
+    const top = above + 40; // room for the northmost signs
+    this.s = Math.min(((w - inset) * 0.9) / bw, ((h - top - bottom) * 0.9) / bh);
     this.fitScale = this.s;
     this.ox = inset + (w - inset) / 2 - ((bounds.minX + bounds.maxX) / 2) * this.s;
-    this.oy = top + (h - top) / 2 - ((bounds.minZ + bounds.maxZ) / 2) * this.s;
+    this.oy = top + (h - top - bottom) / 2 - ((bounds.minZ + bounds.maxZ) / 2) * this.s;
     this.apply();
   }
 

@@ -27,7 +27,7 @@ import * as P2 from './kit/paperkit-2d.js';
 import { onPrint } from './kit/paperkit-2d.js';
 import { BlockPrints, cityBlock, printLength } from './block';
 import { Freezer } from './freeze';
-import { LabelLayer, insetLeft } from '../shared/labels';
+import { LabelLayer, insetLeft, insets } from '../shared/labels';
 import type { LabelSpec } from '../shared/labels';
 import type { Project } from '../shared/labels';
 import type { Paint, Print, Pt } from './kit/paperkit-2d.js';
@@ -245,7 +245,10 @@ class PapercraftView implements CityView {
       this.controls.update();
       this.moved = true;
     }
-    this.controls.addEventListener('start', () => (this.moved = true));
+    this.controls.addEventListener('start', () => {
+      this.moved = true;
+      this.glide = null;
+    });
     this.controls.addEventListener('change', () => this.keepCityInView());
     if (!still) addEventListener('keydown', this.onKey);
 
@@ -567,7 +570,8 @@ class PapercraftView implements CityView {
     this.ground = [sheet, beyond];
 
     // District names, as overlay labels at each district's north-west corner (legibility first).
-    for (const d of this.layout.districts) {
+    // One schema is no news, as in the legend: its name would only crowd the signs.
+    for (const d of this.layout.districts.length > 1 ? this.layout.districts : []) {
       const first = [...d.cells].sort((a, b) => a.j - b.j || a.i - b.i)[0];
       this.labelLayer.district(d.schema, { x: (first.i - 0.5) * pitch + 0.5, y: 0, z: (first.j - 0.5) * pitch + 0.5 });
     }
@@ -1220,13 +1224,13 @@ class PapercraftView implements CityView {
   // -------------------------------------------------------------------------------------------------------
   // Camera
 
-  /** Frame the whole city, tallest roof included, in the part of the viewport the side panel leaves free. */
+  /** Frame the whole city, tallest roof included, in the middle of the part of the viewport the page leaves free. */
   private fitCamera() {
+    this.glide = null;
     const w = Math.max(1, this.host.clientWidth);
     const h = Math.max(1, this.host.clientHeight);
-    const inset = insetLeft(this.host);
-    this.inset = inset;
-    const free = w - inset;
+    const { left, top, bottom } = insets(this.host);
+    this.inset = left;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
 
@@ -1243,44 +1247,73 @@ class PapercraftView implements CityView {
     const yaw = 0.6; // radians from +z toward +x
     const pitch = 0.88; // radians down from horizontal (~50 deg)
     const dir = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
-    const target = new THREE.Vector3(this.cityFocus.x, 0, this.cityFocus.z);
-    const xLimit = (free / w) * 0.94;
+    const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+    const back = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)); // over the ground, toward the camera
+    const tan = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const freeW = w - left;
+    const freeH = h - top - bottom;
+    const target = new THREE.Vector3();
+    const p = new THREE.Vector3();
+
+    /** Look from `dist` away, sliding over the ground until the city's outline is centred; does it fit there? */
     const fits = (dist: number) => {
-      this.camera.position.copy(target).addScaledVector(dir, dist);
-      this.camera.lookAt(target);
-      this.camera.updateMatrixWorld();
-      return corners.every((c) => {
-        const p = c.clone().project(this.camera);
-        return Math.abs(p.x) <= xLimit && Math.abs(p.y) <= 0.88 && p.z < 1;
-      });
+      target.set(this.cityFocus.x, 0, this.cityFocus.z);
+      const unitsPerPx = (2 * dist * tan) / h;
+      for (let pass = 0; ; pass++) {
+        this.camera.position.copy(target).addScaledVector(dir, dist);
+        this.camera.lookAt(target);
+        this.camera.updateMatrixWorld();
+        let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+        for (const c of corners) {
+          p.copy(c).project(this.camera);
+          if (p.z >= 1) return false;
+          const x = (p.x * 0.5 + 0.5) * w;
+          const y = (-p.y * 0.5 + 0.5) * h;
+          x0 = Math.min(x0, x);
+          x1 = Math.max(x1, x);
+          y0 = Math.min(y0, y);
+          y1 = Math.max(y1, y);
+        }
+        if (pass === 2) return x1 - x0 <= freeW * 0.94 && y1 - y0 <= freeH * 0.88;
+        target.addScaledVector(right, ((x0 + x1) / 2 - (left + freeW / 2)) * unitsPerPx);
+        target.addScaledVector(back, (((y0 + y1) / 2 - (top + freeH / 2)) * unitsPerPx) / Math.sin(pitch));
+      }
     };
     let lo = 5;
     let hi = 2000;
-    for (let k = 0; k < 40; k++) {
+    for (let k = 0; k < 24; k++) {
       const mid = (lo + hi) / 2;
       if (fits(mid)) hi = mid;
       else lo = mid;
     }
     const dist = hi;
     fits(dist);
-    // Shift the view so the city sits in the middle of the free area, right of the panel.
-    const unitsPerPx = (2 * dist * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / h;
-    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0).setY(0).normalize();
-    const shifted = target.clone().addScaledVector(right, -(inset / 2) * unitsPerPx);
-    this.camera.position.copy(shifted).addScaledVector(dir, dist);
-    this.controls.target.copy(shifted);
-    this.camera.lookAt(shifted);
+    this.controls.target.copy(target);
     this.controls.minDistance = dist * 0.15;
     this.controls.maxDistance = dist * 2.5;
     this.controls.update();
   }
 
-  /** The panel inset the camera was last framed for. */
+  /** The left inset the camera was last framed for. */
   private inset = 0;
+  /** A framing on its way: the camera eases from one place to another. Taking hold of the city ends it. */
+  private glide: { t: number; from: [THREE.Vector3, THREE.Vector3]; to: [THREE.Vector3, THREE.Vector3] } | null = null;
 
   reframe() {
-    if (!this.moved) return this.fitCamera();
-    // Pan by half the change in screen pixels, at the target's depth.
+    const from: [THREE.Vector3, THREE.Vector3] = [this.camera.position.clone(), this.controls.target.clone()];
+    if (this.moved) this.slide();
+    else this.fitCamera();
+    const to: [THREE.Vector3, THREE.Vector3] = [this.camera.position.clone(), this.controls.target.clone()];
+    if (this.options.reducedMotion || from[0].distanceTo(to[0]) < 0.01) return;
+    this.glide = { t: 0, from, to };
+    this.camera.position.copy(from[0]);
+    this.controls.target.copy(from[1]);
+    this.controls.update();
+  }
+
+  /** Pan by half the change in the left inset, at the target's depth, so what was centred in the free area stays so. */
+  private slide() {
+    this.glide = null;
     const inset = insetLeft(this.host);
     const h = Math.max(1, this.host.clientHeight);
     const dist = this.camera.position.distanceTo(this.controls.target);
@@ -1293,12 +1326,31 @@ class PapercraftView implements CityView {
     this.controls.update();
   }
 
+  /** Be where a glide is going: a picture is of the framing asked for, not of the way there. */
+  private land() {
+    this.stepGlide(Infinity);
+    this.controls.update();
+    this.camera.updateMatrixWorld();
+  }
+
+  private stepGlide(dt: number) {
+    const g = this.glide;
+    if (!g) return;
+    g.t = Math.min(1, g.t + dt / 1.1);
+    const e = 1 - (1 - g.t) ** 4;
+    this.camera.position.lerpVectors(g.from[0], g.to[0], e);
+    this.controls.target.lerpVectors(g.from[1], g.to[1], e);
+    if (g.t === 1) this.glide = null;
+  }
+
   private resize() {
     const w = this.host.clientWidth;
     const h = this.host.clientHeight;
     if (w === 0 || h === 0) return;
     this.renderer.setSize(w, h, false);
     this.post.setSize(w, h);
+    // Until the reader has moved, the city frames itself: in a new window size too (a turned phone, say).
+    if (!this.moved) return this.fitCamera();
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -1316,6 +1368,7 @@ class PapercraftView implements CityView {
     for (const h of this.freezer.moving) h.update(dt);
     this.freezer.update(dt);
     this.panByKeys(dt);
+    this.stepGlide(dt);
     this.controls.update();
     this.post.focus.lerp(this.focusGoal, 1 - Math.exp(-dt * 6));
     const t = performance.now();
@@ -1389,6 +1442,7 @@ class PapercraftView implements CityView {
   }
 
   async snapshot(scale: number): Promise<HTMLCanvasElement> {
+    this.land();
     const [w, h] = [this.host.clientWidth, this.host.clientHeight];
     const out = document.createElement('canvas');
     out.width = Math.round(w * scale);
@@ -1405,6 +1459,7 @@ class PapercraftView implements CityView {
    * print's resolution, renders it once and throws it away.
    */
   async print(request: PrintRequest): Promise<PrintScene> {
+    this.land();
     const [w, h] = [Math.max(1, this.host.clientWidth), Math.max(1, this.host.clientHeight)];
     const camera = this.camera.clone();
     camera.updateMatrixWorld();
@@ -1759,6 +1814,7 @@ class PapercraftView implements CityView {
     this.camera.position.add(step);
     this.controls.target.add(step);
     this.moved = true;
+    this.glide = null;
     this.keepCityInView();
   }
 

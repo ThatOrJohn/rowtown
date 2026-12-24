@@ -8,8 +8,9 @@
 
 ## Take your first trip
 
-In **Trips**, play **Who bought SKU-4242?** Watch the truck stop at every floor of
-`order_items` to find just 35 matching rows. Then choose **With an index on sku**.
+Choose **Watch a query cross town** to play **Who bought SKU-4242?** The trip stops at
+every floor of `order_items` to find just 35 matching rows. When it ends, choose
+**Now with an index on sku**.
 Compare the rows read on both trips. With the index, Postgres can go straight
 to the matching rows.
 
@@ -20,7 +21,7 @@ to a foreign key without a supporting index.
 
 ## Open your own database
 
-Choose **Open your Postgres database…** to copy the read-only catalog query, or run
+Choose **Open your database…** to copy the read-only catalog query, or run
 it from a checkout with `psql` against Postgres 14 or later.
 
 ```sh
@@ -53,4 +54,6 @@ plan playback, and papercraft rendering. Other inspirations include Richard Wett
 CodeCity, Gource, SQL Murder Mystery, and the puzzle games of Zachtronics.
 
 Rowtown uses the [MIT license](LICENSE). The [papercraft kit](src/styles/papercraft/kit/)
-has its own [MIT license](src/styles/papercraft/kit/LICENSE).
+has its own [MIT license](src/styles/papercraft/kit/LICENSE). The signs and the page
+are set in [Overpass](https://github.com/RedHatOfficial/Overpass), bundled under the
+[SIL Open Font License](src/fonts/OFL.txt).

@@ -23,6 +23,9 @@ in the [demo migrations](../src/demo/migrations.ts) aligned with the seed.
 ## From catalog to city
 
 [main.ts](../src/main.ts) connects the current catalog, layout, style, and panel.
+A first visit starts at the welcome ([arrival.ts](../src/app/arrival.ts)). An inline
+script in `index.html` decides that before the first paint. To see it again, clear
+`rowtown.visited` from local storage.
 The same catalog should produce the same street grid in every style.
 
 1. [Catalog](../src/catalog/) defines the JSON format in `types.ts`. The importer
@@ -52,7 +55,9 @@ load the renderer on demand so Plan users can skip three.js.
   kit. Blocks share prints by size, rise nearest first, and merge into static
   meshes once the motion stops. See `block.ts` and `freeze.ts`.
 - [Plan](../src/styles/plan/) draws SVG footprints, shadows, and streets from above.
-- [Shared helpers](../src/styles/shared/) handle labels and the panel inset.
+- [Shared helpers](../src/styles/shared/) handle labels and the page's insets: the
+  `--city-inset-*` lengths in `app.css` say how much of each edge the welcome, panel,
+  or player covers. Change one, then call the view's `reframe`.
   Page colours follow `body[data-style]` in [app.css](../src/app.css).
 
 A renderer's `mount(host, layout, options)` returns a `CityView`. It handles
@@ -78,7 +83,7 @@ The [Pages workflow](../.github/workflows/pages.yml) runs the default tests,
 builds with the configured base path, and publishes `dist/` on pushes to `main`
 or a manual run.
 
-Files in `public/` (the sitemap and the share image) are copied to the site as they are.
+Files in `public/` (the sitemap, icons, share image, and README screenshot) are copied to the site as they are.
 The sitemap, canonical link, and Open Graph tags in `index.html` name
 `https://thatorjohn.github.io/rowtown/`, so update them if the site moves.
 

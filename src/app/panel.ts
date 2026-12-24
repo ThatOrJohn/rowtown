@@ -38,7 +38,7 @@ export function mountPanel(host: HTMLElement, options: PanelOptions): Panel {
   let layout: CityLayout | null = null;
   let byId = new Map<string, Building>();
   const picker = renderPicker(options);
-  mountCollapse(host, () => view);
+  mountCollapse(() => view);
   mountTabs();
   mountKey();
 
@@ -378,28 +378,28 @@ function mountTabs() {
   }
 }
 
-const KEY_OPEN = 'rowtown.keyOpen';
+const KEY_OPEN = 'rowtown.key';
 
 /**
- * The key to the city, over its top-right corner: open until the reader closes it (then it stays closed in this
- * browser), and closed at first on a small screen, where it would cover the town.
+ * The key to the city, over its top-right corner: folded to its title until the reader opens it, so it doesn't cover
+ * the town; it stays as they leave it in this browser.
  */
 function mountKey() {
   const key = $('key-card') as HTMLDetailsElement;
   const saved = localStorage.getItem(KEY_OPEN);
-  key.open = saved === null ? !matchMedia('(max-width: 700px)').matches : saved === '1';
+  key.open = saved === '1';
   key.addEventListener('toggle', () => localStorage.setItem(KEY_OPEN, key.open ? '1' : '0'));
 }
 
 const COLLAPSED_KEY = 'rowtown.panelCollapsed';
 
 /** The panel's collapse toggle: folds it down to its name, and remembers that in this browser. */
-function mountCollapse(host: HTMLElement, view: () => CityView | null) {
+function mountCollapse(view: () => CityView | null) {
   const panel = $('panel');
   const toggle = $('panel-toggle');
   const set = (collapsed: boolean) => {
     panel.classList.toggle('collapsed', collapsed);
-    host.classList.toggle('panel-collapsed', collapsed);
+    document.documentElement.classList.toggle('panel-collapsed', collapsed);
     toggle.setAttribute('aria-expanded', String(!collapsed));
     const label = collapsed ? 'Expand panel' : 'Collapse panel';
     toggle.title = label;

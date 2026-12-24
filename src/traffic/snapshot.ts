@@ -73,7 +73,7 @@ export function parseTraffic(text: string): TrafficParse {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, error: 'Expected one JSON object from the traffic query.' };
   const o = raw as Record<string, unknown>;
   if ('tables' in o && 'foreignKeys' in o) {
-    return { ok: false, error: 'That is a catalog, not traffic: open it with "Open your Postgres database…".' };
+    return { ok: false, error: 'That is a catalog, not traffic: open it with "Open your database…".' };
   }
   if (!Array.isArray(o.statements)) return { ok: false, error: 'No "statements" list: is this the output of the traffic query?' };
   const sampledAt = typeof o.sampledAt === 'string' && !Number.isNaN(Date.parse(o.sampledAt)) ? o.sampledAt : null;

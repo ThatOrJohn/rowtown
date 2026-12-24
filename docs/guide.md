@@ -2,6 +2,13 @@
 
 [Open the demo](https://thatorjohn.github.io/rowtown/) · [Rowtown](../README.md) · [Development](development.md) · [Roadmap](roadmap.md)
 
+## Start at the welcome
+
+Your first visit opens on a welcome beside the demo town. **Watch a query cross town**
+plays the first trip, and **Explore the demo town** goes straight to the tools. Choose
+the Rowtown sign at the top of the panel to come back. The welcome is skipped once
+you've been in, when your own database is open, and for shared links.
+
 ## Read the city
 
 Point at a building for details. **Papercraft** folds the city up in 3D. For a
@@ -29,7 +36,8 @@ Routes meet at joins, and the result arrives at the dock. Watch the captions
 for the point where the planner's estimate first diverges from the actual row count.
 
 Three of the four recorded queries have a second plan with a fix. Play both to
-compare time, rows read, and the planner's worst estimate.
+compare time, rows read, and the planner's worst estimate. When a trip with a fix ends,
+the player offers the second one.
 
 ### Play a plan from your database
 
@@ -115,7 +123,7 @@ minutes later and paste the new result to isolate that interval.
 
 ## Share a city
 
-Choose **Share this city…** to download a PNG of the current view, signs included,
+Choose **Share…** to download a PNG of the current view, signs included,
 or copy a link to the interactive city. The link carries the compressed catalog
 after the `#`. The browser keeps that fragment out of the HTTP request, but
 **anyone with the link can read the included catalog**. Opening a shared city

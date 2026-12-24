@@ -71,7 +71,15 @@ export class LabelLayer {
     this.instant = instant;
     this.el.setAttribute('aria-hidden', 'true');
     host.append(this.el);
+    document.fonts.addEventListener('loadingdone', this.remeasure);
   }
+
+  /** The signs' font arrived after they were measured in its stand-in: measure and place them again. */
+  private remeasure = () => {
+    for (const l of this.labels) l.w = 0;
+    if (this.placedBy) this.place(this.placedBy);
+  };
+  private placedBy: Project | null = null;
 
   /** A building's sign: its name and row count, marked if it has a problem worth fixing. */
   building(b: Building, anchor: Anchor, ready: () => boolean = () => true) {
@@ -167,6 +175,7 @@ export class LabelLayer {
 
   /** Place every label (call once a frame, or after the view moves). */
   place(project: Project) {
+    this.placedBy = project;
     this.sort();
     const focused = this.focused;
     const order = focused
@@ -228,6 +237,8 @@ export class LabelLayer {
   }
 
   dispose() {
+    document.fonts.removeEventListener('loadingdone', this.remeasure);
+    this.placedBy = null;
     this.el.remove();
     this.labels = [];
     this.tags = [];
@@ -239,4 +250,29 @@ export class LabelLayer {
 export function insetLeft(host: HTMLElement): number {
   const v = parseFloat(getComputedStyle(host).getPropertyValue('--city-inset-left')) || 0;
   return Math.min(host.clientWidth * 0.5, v);
+}
+
+/** The room the page's own furniture takes from the host's edges, in CSS px. */
+export interface Insets {
+  left: number;
+  top: number;
+  bottom: number;
+}
+
+/**
+ * What covers the host's left, top and bottom edges (CSS --city-inset-*: the panel or the welcome, the player, a small
+ * screen's sheet). A city is framed in what's left, which is never less than a third of the height.
+ */
+export function insets(host: HTMLElement): Insets {
+  const cs = getComputedStyle(host);
+  const px = (name: string) => parseFloat(cs.getPropertyValue(name)) || 0;
+  let top = px('--city-inset-top');
+  let bottom = px('--city-inset-bottom');
+  const most = host.clientHeight * (2 / 3);
+  if (top + bottom > most) {
+    const k = most / (top + bottom);
+    top *= k;
+    bottom *= k;
+  }
+  return { left: insetLeft(host), top, bottom };
 }
